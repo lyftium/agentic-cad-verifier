@@ -18,6 +18,14 @@ No dependencies, no build step, no network access: the studio is a Python standa
 3. **Repair loop** - replay the verifier-guided repair loop of the eval suite one iteration at a time, with the drawing, checks and a reward-over-iterations chart for each step. The loop calls the same `repair_step_once` function as the benchmark, so its outcomes match `results/eval_receipt.json`.
 4. **Upload STEP + spec** - upload or paste your own STEP AP214 text and a JSON spec and verify them. Malformed input gets a clear error message, requests are limited to 2 MB, and uploaded content is only parsed as text, never executed or written to disk.
 
+### Standalone 3D viewer
+
+```bash
+PYTHONPATH=src python -m agentic_cad.static_demo --out cad-3d-demo.html
+```
+
+Open `cad-3d-demo.html` directly in a browser or host it on a static website. It contains five synthetic parts, one from each family, before and after repair. The rotatable 3D view, measurements, and downloadable STEP files come from the same exported solids. The page needs no server or external libraries. Results are precomputed with deterministic numerical search, not a language model.
+
 ### Studio JSON API
 
 | Method | Endpoint | Body / query | Returns |

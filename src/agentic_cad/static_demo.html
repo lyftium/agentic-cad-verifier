@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD Repair in 3D</title>
+<style>
+:root { color-scheme: light; --ink:#172536; --muted:#536274; --line:#d8e0e8; --blue:#155eef; }
+* { box-sizing:border-box; }
+body { margin:0; background:#f4f6f9; color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1120px; margin:0 auto; padding:28px 20px 36px; }
+h1 { font-size:30px; line-height:1.15; margin:0 0 8px; letter-spacing:-.02em; }
+h2 { font-size:17px; margin:0 0 12px; }
+p { margin:0 0 12px; }
+.muted { color:var(--muted); }
+.toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:22px 0 14px; }
+label { display:block; font-weight:600; font-size:13px; margin-bottom:5px; }
+select,button { font:inherit; border:1px solid #bdc9d6; background:white; color:var(--ink); border-radius:8px; padding:8px 12px; min-height:40px; }
+select { max-width:100%; }
+button { cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--blue); }
+button:focus-visible,select:focus-visible,canvas:focus-visible { outline:3px solid #155eef; outline-offset:2px; }
+button[aria-pressed="true"] { background:#173b70; border-color:#173b70; color:white; }
+.layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr); gap:16px; }
+.card { background:white; border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; }
+.viewer { background:#e9eef4; border-radius:8px; overflow:hidden; }
+canvas { display:block; width:100%; height:460px; touch-action:pan-y; cursor:grab; }
+canvas:active { cursor:grabbing; }
+.controls { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 8px; }
+.controls button { padding:5px 10px; min-height:36px; font-size:13px; }
+.steps { display:flex; gap:6px; flex-wrap:wrap; }
+dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:14px 0; }
+dt { color:var(--muted); } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.status { display:inline-block; padding:3px 10px; border-radius:20px; font-weight:650; font-size:13px; }
+.pass { background:#dcf5e7; color:#12643b; } .fail { background:#fff0d6; color:#8a4b00; }
+ul { padding-left:20px; margin:8px 0 14px; }
+li { margin:4px 0; overflow-wrap:anywhere; }
+hr { border:0; border-top:1px solid var(--line); margin:16px 0; }
+.download { width:100%; background:#173b70; color:white; border-color:#173b70; }
+footer { margin-top:16px; font-size:13px; }
+@media(max-width:720px) {
+ main { padding:18px 12px 24px; }
+ h1 { font-size:25px; }
+ .layout { grid-template-columns:minmax(0,1fr); }
+ canvas { height:320px; }
+ .toolbar > div { width:100%; }
+ select { width:100%; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>CAD repair in 3D</h1>
+<p class="muted">Compare a synthetic part before and after repair. The view and measurements are read from the exported STEP solid.</p>
+<div class="toolbar">
+ <div><label for="part">Part</label><select id="part"></select></div>
+ <div><span id="step-label" style="display:block;font-weight:600;font-size:13px;margin-bottom:5px">Repair iteration</span><div class="steps" id="steps" role="group" aria-labelledby="step-label"></div></div>
+</div>
+<div class="layout">
+ <section class="card" aria-label="3D model">
+  <div class="viewer"><canvas id="canvas" tabindex="0" aria-label="3D model. Use arrow keys to rotate and plus or minus to zoom."></canvas></div>
+  <div class="controls">
+   <button id="iso" type="button">Isometric</button>
+   <button id="top" type="button">Top</button>
+   <button id="front" type="button">Front</button>
+   <button id="left" type="button" aria-label="Rotate left">↶</button>
+   <button id="right" type="button" aria-label="Rotate right">↷</button>
+   <button id="zin" type="button" aria-label="Zoom in">+</button>
+   <button id="zout" type="button" aria-label="Zoom out">−</button>
+   <button id="wire" type="button" aria-pressed="false">Show triangles</button>
+  </div>
+  <p class="muted" style="margin:0;font-size:13px">Drag to rotate. Use the buttons or keyboard to change the view.</p>
+ </section>
+ <section class="card" aria-live="polite">
+  <h2 id="title"></h2>
+  <span id="status" class="status"></span>
+  <dl>
+   <dt>Volume</dt><dd id="volume"></dd>
+   <dt>Bounding box</dt><dd id="bounds"></dd>
+   <dt>Estimated wall thickness</dt><dd id="wall"></dd>
+   <dt>Detected holes</dt><dd id="holes"></dd>
+   <dt>Solid faces</dt><dd id="faces"></dd>
+  </dl>
+  <hr>
+  <h2>Verification</h2>
+  <ul id="checks"></ul>
+  <div id="diag-wrap"><h2>Diagnostics</h2><ul id="diagnostics"></ul></div>
+  <button class="download" id="download" type="button">Download this STEP file</button>
+ </section>
+</div>
+<footer class="muted">Precomputed results for synthetic parts. Repair uses a deterministic numerical search, not a language model. Curved surfaces are represented by planar facets.</footer>
+</main>
+<script id="cad-data" type="application/json">__CAD_DATA__</script>
+<script>
+(() => {
+"use strict";
+const data = JSON.parse(document.getElementById("cad-data").textContent);
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+let part = 0, step = 0, yaw = -0.65, pitch = 0.65, zoom = 1, wire = false, pending = false;
+const names = {flanged_plate:"Flanged plate", l_bracket:"L bracket", stepped_shaft:"Stepped shaft", clevis_lug:"Clevis lug", ribbed_housing:"Ribbed housing"};
+const checkNames = {schema_valid:"Closed solid", bbox_match:"Bounding box", volume_match:"Volume", hole_match:"Hole count, size and position", dfm_clearance_ok:"Manufacturing constraints"};
+const fmt = (v, d=1) => v == null ? "Unavailable" : Number(v).toLocaleString("en-US", {maximumFractionDigits:d});
+
+data.forEach((p,i) => {
+ const o=document.createElement("option"); o.value=String(i);
+ o.textContent=names[p.family]+" — "+p.id; $("part").appendChild(o);
+});
+
+function bounds(p) {
+ const pts=p.states.flatMap(s=>s.vertices);
+ const lo=[0,1,2].map(k=>Math.min(...pts.map(v=>v[k])));
+ const hi=[0,1,2].map(k=>Math.max(...pts.map(v=>v[k])));
+ return {lo,hi,c:lo.map((v,k)=>(v+hi[k])/2)};
+}
+const boxes=data.map(bounds);
+
+function schedule() {
+ if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;render();});}
+}
+
+function render() {
+ const s=data[part].states[step], box=boxes[part];
+ const dpr=Math.min(window.devicePixelRatio||1,1.5);
+ const w=Math.max(1,Math.round(canvas.clientWidth*dpr));
+ const h=Math.max(1,Math.round(canvas.clientHeight*dpr));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+ const img=ctx.createImageData(w,h), px=img.data;
+ const depth=new Float32Array(w*h); depth.fill(-Infinity);
+ for(let i=0;i<w*h;i++){px[4*i]=233;px[4*i+1]=238;px[4*i+2]=244;px[4*i+3]=255;}
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const radius=Math.hypot(...box.hi.map((v,k)=>v-box.lo[k]))/2;
+ const scale=0.46*Math.min(w,h)/radius*zoom;
+ const view=s.vertices.map(v=>{
+   const x=v[0]-box.c[0],y=v[1]-box.c[1],z=v[2]-box.c[2];
+   const X=cy*x-sy*y,Y=sy*x+cy*y;
+   return [w/2+X*scale,h/2-(sp*Y+cp*z)*scale,-cp*Y+sp*z,X,sp*Y+cp*z];
+ });
+ for(const tri of s.triangles){
+   const a=view[tri[0]],b=view[tri[1]],c=view[tri[2]];
+   const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+   if(Math.abs(area)<1e-9)continue;
+   const u=[b[3]-a[3],b[4]-a[4],b[2]-a[2]];
+   const v=[c[3]-a[3],c[4]-a[4],c[2]-a[2]];
+   let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+   const len=Math.hypot(...n)||1;n=n.map(x=>x/len);
+   if(n[2]<0)continue;
+   const light=Math.max(0,-.35*n[0]+.5*n[1]+.79*n[2]);
+   const shade=.42+.58*light;
+   const base=s.passed?[76,139,190]:[205,145,83];
+   const col=base.map(x=>Math.round(x*shade));
+   const minX=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0])));
+   const maxX=Math.min(w-1,Math.ceil(Math.max(a[0],b[0],c[0])));
+   const minY=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1])));
+   const maxY=Math.min(h-1,Math.ceil(Math.max(a[1],b[1],c[1])));
+   for(let y=minY;y<=maxY;y++){
+     for(let x=minX;x<=maxX;x++){
+       const X=x+.5,Y=y+.5;
+       const wa=((b[0]-X)*(c[1]-Y)-(b[1]-Y)*(c[0]-X))/area;
+       const wb=((c[0]-X)*(a[1]-Y)-(c[1]-Y)*(a[0]-X))/area;
+       const wc=1-wa-wb;
+       if(wa< -1e-8||wb< -1e-8||wc< -1e-8)continue;
+       const z=wa*a[2]+wb*b[2]+wc*c[2],idx=y*w+x;
+       if(z>=depth[idx]){
+         depth[idx]=z;
+         const edge=wire&&Math.min(wa,wb,wc)<.035;
+         const k=edge?.65:1;
+         px[4*idx]=col[0]*k;px[4*idx+1]=col[1]*k;px[4*idx+2]=col[2]*k;
+       }
+     }
+   }
+ }
+ ctx.putImageData(img,0,0);
+}
+
+function update(){
+ const p=data[part],s=p.states[step];
+ $("steps").replaceChildren();
+ p.states.forEach((_,i)=>{
+   const b=document.createElement("button");b.type="button";
+   b.textContent=i===0?"Initial draft":"Repair "+i;
+   b.setAttribute("aria-pressed",String(i===step));
+   b.addEventListener("click",()=>{step=i;update();});
+   $("steps").appendChild(b);
+ });
+ $("title").textContent=names[p.family];
+ $("status").textContent=s.passed?"Passes verification":"Needs correction";
+ $("status").className="status "+(s.passed?"pass":"fail");
+ $("volume").textContent=fmt(s.volume_mm3)+" mm³";
+ $("bounds").textContent=s.extents_mm.map(v=>fmt(v)).join(" × ")+" mm";
+ $("wall").textContent=fmt(s.wall_thickness_mm,2)+" mm";
+ $("holes").textContent=String(s.hole_count);
+ $("faces").textContent=String(s.face_count);
+ $("checks").replaceChildren();
+ Object.entries(s.checks).forEach(([k,ok])=>{
+   const li=document.createElement("li");
+   li.textContent=(checkNames[k]||k)+": "+(ok?"pass":"fail");
+   li.style.color=ok?"#12643b":"#9a3412";
+   $("checks").appendChild(li);
+ });
+ $("diagnostics").replaceChildren();
+ s.diagnostics.forEach(d=>{const li=document.createElement("li");li.textContent=d;$("diagnostics").appendChild(li);});
+ $("diag-wrap").hidden=s.diagnostics.length===0;
+ schedule();
+}
+function setView(a,b){yaw=a;pitch=b;zoom=1;schedule();}
+function rotate(dx,dy){yaw+=dx;pitch=Math.max(-1.5708,Math.min(1.5708,pitch+dy));schedule();}
+function scale(f){zoom=Math.max(.5,Math.min(3,zoom*f));schedule();}
+$("part").addEventListener("change",e=>{part=Number(e.target.value);step=0;update();});
+$("iso").onclick=()=>setView(-.65,.65);
+$("top").onclick=()=>setView(0,Math.PI/2);
+$("front").onclick=()=>setView(0,0);
+$("left").onclick=()=>rotate(-.3,0);
+$("right").onclick=()=>rotate(.3,0);
+$("zin").onclick=()=>scale(1.2);
+$("zout").onclick=()=>scale(1/1.2);
+$("wire").onclick=()=>{wire=!wire;$("wire").setAttribute("aria-pressed",String(wire));schedule();};
+let drag=null;
+canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener("pointermove",e=>{
+ if(!drag)return;
+ rotate((e.clientX-drag.x)*.01,(e.clientY-drag.y)*.01);
+ drag={x:e.clientX,y:e.clientY};
+});
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(ev,()=>{drag=null;});
+canvas.addEventListener("keydown",e=>{
+ const actions={ArrowLeft:()=>rotate(-.15,0),ArrowRight:()=>rotate(.15,0),ArrowUp:()=>rotate(0,.15),ArrowDown:()=>rotate(0,-.15),"+":()=>scale(1.2),"=":()=>scale(1.2),"-":()=>scale(1/1.2)};
+ if(actions[e.key]){e.preventDefault();actions[e.key]();}
+});
+$("download").onclick=()=>{
+ const p=data[part],url=URL.createObjectURL(new Blob([p.states[step].step],{type:"model/step"}));
+ const a=document.createElement("a");a.href=url;a.download=p.id+"-"+step+".step";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+new ResizeObserver(schedule).observe(canvas);
+update();
+})();
+</script>
+</body>
+</html>

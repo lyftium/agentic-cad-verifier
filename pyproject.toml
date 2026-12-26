@@ -16,6 +16,7 @@ dev = ["pytest>=8.0"]
 cad = ["build123d>=0.7"]
 
 [project.scripts]
+agentic-cad-demo = "agentic_cad.static_demo:main"
 agentic-cad-eval = "agentic_cad.eval_suite:main"
 agentic-cad-mcp = "agentic_cad.mcp_server:main"
 
@@ -23,7 +24,7 @@ agentic-cad-mcp = "agentic_cad.mcp_server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agentic_cad = ["studio.html"]
+agentic_cad = ["studio.html", "static_demo.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
