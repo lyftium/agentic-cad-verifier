@@ -30,6 +30,12 @@ def verify_step_against_spec(
     min_edge_ratio: float = 1.5,
 ) -> VerificationResult:
     """Verify a candidate STEP AP214 file against a target PartSpec and DFM rules."""
+    for name, tol in (("bbox_tol_mm", bbox_tol_mm), ("volume_rel_tol", volume_rel_tol), ("min_edge_ratio", min_edge_ratio)):
+        if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol < 0:
+            raise ValueError(f"{name} must be a finite number >= 0")
+    target_errors = target_spec.validate()
+    if target_errors:
+        raise ValueError("invalid target spec: " + "; ".join(target_errors))
     parsed = parse_step_ap214(step_text)
     target = analytical_properties(target_spec)
     diagnostics: list[str] = []

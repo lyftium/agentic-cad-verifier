@@ -57,6 +57,9 @@ class PartSpec:
         for idx, hole in enumerate(self.holes):
             if not math.isfinite(hole.diameter_mm) or hole.diameter_mm <= 0.0:
                 errors.append(f"hole[{idx}].diameter_mm must be > 0")
+            for axis in ("x_mm", "y_mm"):
+                if not math.isfinite(getattr(hole, axis)):
+                    errors.append(f"hole[{idx}].{axis} must be finite")
         return errors
 
 

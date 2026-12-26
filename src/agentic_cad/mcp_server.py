@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from typing import Any, Mapping
 
@@ -70,24 +71,51 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def _number(value: Any, name: str) -> float:
+    """Accept only finite JSON numbers; reject booleans, numeric strings and NaN/inf."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number")
+    val = float(value)
+    if not math.isfinite(val):
+        raise ValueError(f"{name} must be finite")
+    return val
+
+
+def _tolerance(args: Mapping[str, Any], name: str, default: float) -> float:
+    if args.get(name) is None:
+        return default
+    val = _number(args[name], name)
+    if val < 0.0:
+        raise ValueError(f"{name} must be >= 0")
+    return val
+
+
 def _spec_from_dict(raw: Mapping[str, Any]) -> PartSpec:
-    holes = tuple(
-        HoleFeature(
-            x_mm=float(h["x_mm"]),
-            y_mm=float(h["y_mm"]),
-            diameter_mm=float(h["diameter_mm"]),
+    if not isinstance(raw, Mapping):
+        raise ValueError("spec must be a JSON object")
+    holes_raw = raw.get("holes") or ()
+    if not isinstance(holes_raw, (list, tuple)):
+        raise ValueError("holes must be a list")
+    holes = []
+    for idx, h in enumerate(holes_raw):
+        if not isinstance(h, Mapping):
+            raise ValueError(f"holes[{idx}] must be an object")
+        holes.append(
+            HoleFeature(
+                x_mm=_number(h["x_mm"], f"holes[{idx}].x_mm"),
+                y_mm=_number(h["y_mm"], f"holes[{idx}].y_mm"),
+                diameter_mm=_number(h["diameter_mm"], f"holes[{idx}].diameter_mm"),
+            )
         )
-        for h in raw.get("holes") or ()
-    )
     return PartSpec(
         part_id=str(raw["part_id"]),
         family=str(raw["family"]),
-        length_mm=float(raw["length_mm"]),
-        width_mm=float(raw["width_mm"]),
-        height_mm=float(raw["height_mm"]),
-        wall_thickness_mm=float(raw.get("wall_thickness_mm", 4.0)),
-        fillet_radius_mm=float(raw.get("fillet_radius_mm", 0.0)),
-        holes=holes,
+        length_mm=_number(raw["length_mm"], "length_mm"),
+        width_mm=_number(raw["width_mm"], "width_mm"),
+        height_mm=_number(raw["height_mm"], "height_mm"),
+        wall_thickness_mm=_number(raw.get("wall_thickness_mm", 4.0), "wall_thickness_mm"),
+        fillet_radius_mm=_number(raw.get("fillet_radius_mm", 0.0), "fillet_radius_mm"),
+        holes=tuple(holes),
     )
 
 
@@ -132,11 +160,14 @@ def handle_jsonrpc_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
                 }
             elif name == "verify_step_candidate":
                 spec = _spec_from_dict(args["target_spec"])
+                errs = spec.validate()
+                if errs:
+                    raise ValueError("invalid target_spec: " + "; ".join(errs))
                 res = verify_step_against_spec(
                     str(args["step_text"]),
                     spec,
-                    bbox_tol_mm=float(args.get("bbox_tol_mm", 0.25)),
-                    volume_rel_tol=float(args.get("volume_rel_tol", 0.02)),
+                    bbox_tol_mm=_tolerance(args, "bbox_tol_mm", 0.25),
+                    volume_rel_tol=_tolerance(args, "volume_rel_tol", 0.02),
                 )
                 payload = {
                     "passed": res.passed,

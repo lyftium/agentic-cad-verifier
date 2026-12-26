@@ -80,6 +80,7 @@ Previous versions of this benchmark reported results from a repair function that
 - The default STEP exporter and reader run in pure Python stdlib. The reader supports closed solids bounded by planar faces and straight edges; general STEP files with curved surfaces are not supported.
 - Holes must lie entirely within the material and must not overlap. Fillets are supported only on the vertical edges of `flanged_plate`. Unsupported geometry raises an error instead of exporting an incomplete solid.
 - Wall thickness is a sampled estimate. Hole edge clearance is measured against the outer bounding box. The verifier compares bounding boxes, volume, holes, and manufacturing constraints; it does not prove that two solids have identical shapes.
+- The MCP server and the verifier reject invalid inputs instead of coercing them: dimensions and hole coordinates must be JSON numbers (numeric strings and booleans are rejected), all coordinates and tolerances must be finite, and tolerances must be non-negative.
 - The benchmark evaluates deterministic search-based repair over scripted initial drafts; it does not claim end-to-end LLM benchmark scores.
 - CAD Repair Studio is a viewer and driver for the same deterministic code; the drawings are schematic 2D orthographic views of the parametric family geometry, not rendered B-Rep solids. The studio has no authentication and is meant for local use on the loopback interface.
 
