@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD Repair Studio</title>
+<style>
+  :root { --ink:#1d2939; --muted:#667085; --line:#e4e7ec; --bg:#f5f7fa; --accent:#1f3b63; --ok:#067647; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--accent); color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; opacity:.85; }
+  nav { display:flex; gap:4px; padding:10px 28px 0; background:#fff; border-bottom:1px solid var(--line); }
+  nav button { border:1px solid transparent; border-bottom:none; background:none; padding:10px 16px; font:inherit; cursor:pointer; color:var(--muted); border-radius:8px 8px 0 0; }
+  nav button.active { color:var(--accent); border-color:var(--line); background:var(--bg); font-weight:600; }
+  main { padding:20px 28px 40px; }
+  section.tab { display:none; }
+  section.tab.active { display:grid; grid-template-columns: 340px 1fr; gap:20px; align-items:start; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-top:8px; }
+  .row { display:grid; grid-template-columns: 1fr 90px; gap:8px; align-items:center; }
+  input[type=range] { width:100%; }
+  input[type=number], input[type=text], select, textarea { width:100%; font:inherit; padding:5px 7px; border:1px solid #d0d5dd; border-radius:6px; background:#fff; }
+  textarea { font:12px ui-monospace, SFMono-Regular, Menlo, monospace; min-height:150px; }
+  button.btn { font:inherit; padding:7px 12px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; margin:6px 6px 0 0; }
+  button.btn.secondary { background:#fff; color:var(--accent); }
+  button.btn:disabled { opacity:.45; cursor:default; }
+  .svgbox { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .svgbox svg { width:100%; height:auto; display:block; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-weight:600; font-size:12px; }
+  .pill.ok { background:#dcfae6; color:var(--ok); }
+  .pill.bad { background:#fee4e2; color:var(--bad); }
+  .reward { font-size:28px; font-weight:700; }
+  .err { color:var(--bad); white-space:pre-wrap; font-size:13px; }
+  .warn { color:#b54708; font-size:13px; }
+  .muted { color:var(--muted); font-size:12px; }
+  ul.diag { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  .holes td input { width:100%; }
+  .chart svg { width:100%; height:auto; }
+  pre { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:8px; overflow:auto; max-height:260px; font-size:11px; }
+  @media (max-width: 900px) { section.tab.active { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>CAD Repair Studio</h1>
+  <p>Parametric STEP AP214 generation, deterministic geometry &amp; DFM verification, and step-by-step verifier-guided repair. Runs locally, zero dependencies.</p>
+</header>
+<nav>
+  <button data-tab="design" class="active">1. Design &amp; export</button>
+  <button data-tab="verify">2. Verify</button>
+  <button data-tab="repair">3. Repair loop</button>
+  <button data-tab="upload">4. Upload STEP + spec</button>
+</nav>
+<main>
+  <section id="tab-design" class="tab active">
+    <div>
+      <div class="card">
+        <h2>Part parameters</h2>
+        <label for="d-family">Part family</label>
+        <select id="d-family"></select>
+        <p class="muted" id="d-family-desc"></p>
+        <div id="d-params"></div>
+        <h2 style="margin-top:14px">Holes (through, along Z)</h2>
+        <table class="holes"><thead><tr><th>x mm</th><th>y mm</th><th>D mm</th><th></th></tr></thead><tbody id="d-holes"></tbody></table>
+        <button class="btn secondary" id="d-add-hole">Add hole</button>
+        <div class="err" id="d-error"></div>
+      </div>
+      <div class="card">
+        <h2>Downloads</h2>
+        <button class="btn" data-dl="step">STEP AP214</button>
+        <button class="btn" data-dl="script">build123d script</button>
+        <button class="btn" data-dl="report">JSON review report</button>
+        <p class="muted">The review report verifies this part against itself (design intent = current parameters).</p>
+      </div>
+    </div>
+    <div>
+      <div class="svgbox" id="d-svg"></div>
+      <div class="card" style="margin-top:16px">
+        <h2>Analytic properties</h2>
+        <div id="d-props" class="muted"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-verify" class="tab">
+    <div>
+      <div class="card">
+        <h2>Target</h2>
+        <label><input type="radio" name="v-target" value="task" checked> Benchmark task</label>
+        <select id="v-task"></select>
+        <p class="muted" id="v-task-info"></p>
+        <label><input type="radio" name="v-target" value="custom"> Custom target = part from the Design tab</label>
+      </div>
+      <div class="card">
+        <h2>Candidate</h2>
+        <label><input type="radio" name="v-cand" value="draft" checked> Benchmark initial draft</label>
+        <label><input type="radio" name="v-cand" value="design"> Part from the Design tab</label>
+        <button class="btn" id="v-run">Run verifier</button>
+        <div class="err" id="v-error"></div>
+      </div>
+    </div>
+    <div>
+      <div class="svgbox" id="v-svg"></div>
+      <div class="card" style="margin-top:16px" id="v-result"><p class="muted">Run the verifier to see the five checks, reward and diagnostics.</p></div>
+    </div>
+  </section>
+
+  <section id="tab-repair" class="tab">
+    <div>
+      <div class="card">
+        <h2>Repair scenario</h2>
+        <label><input type="radio" name="r-src" value="task" checked> Benchmark task</label>
+        <select id="r-task"></select>
+        <label><input type="radio" name="r-src" value="custom"> Custom: Design-tab part as candidate, Verify-tab target</label>
+        <label for="r-budget">Repair budget</label>
+        <input type="number" id="r-budget" value="3" min="0" max="10" step="1">
+        <button class="btn" id="r-load">Load trace</button>
+        <div class="err" id="r-error"></div>
+      </div>
+      <div class="card">
+        <h2>Step through</h2>
+        <button class="btn secondary" id="r-prev">Previous</button>
+        <button class="btn" id="r-next">Next iteration</button>
+        <button class="btn secondary" id="r-reset">Reset</button>
+        <p class="muted" id="r-pos"></p>
+        <p id="r-action"></p>
+        <button class="btn secondary" data-rdl="step">Final STEP</button>
+        <button class="btn secondary" data-rdl="script">Final build123d script</button>
+      </div>
+    </div>
+    <div>
+      <div class="svgbox" id="r-svg"></div>
+      <div class="card chart" style="margin-top:16px"><h2>Reward over iterations</h2><div id="r-chart"></div></div>
+      <div class="card" id="r-result"></div>
+    </div>
+  </section>
+
+  <section id="tab-upload" class="tab">
+    <div>
+      <div class="card">
+        <h2>STEP AP214 file</h2>
+        <input type="file" id="u-step-file" accept=".step,.stp,.txt">
+        <label for="u-step">...or paste STEP text</label>
+        <textarea id="u-step" spellcheck="false"></textarea>
+      </div>
+      <div class="card">
+        <h2>Target JSON spec</h2>
+        <input type="file" id="u-spec-file" accept=".json">
+        <label for="u-spec">...or paste JSON spec</label>
+        <textarea id="u-spec" spellcheck="false"></textarea>
+        <button class="btn secondary" id="u-fill">Use Design-tab part as spec</button>
+        <button class="btn" id="u-run">Verify upload</button>
+        <button class="btn secondary" id="u-report" disabled>Download JSON review report</button>
+        <p class="muted">Limit: 2 MB per request. Uploaded content is parsed as text only and never executed.</p>
+        <div class="err" id="u-error"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card" id="u-result"><p class="muted">Upload or paste a STEP AP214 file and a JSON spec, then verify.</p></div>
+      <p class="muted">Drawing below: the target spec (front and top views).</p>
+      <div class="svgbox" id="u-svg"></div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var CHECKS = ["schema_valid", "bbox_match", "volume_match", "hole_match", "dfm_clearance_ok"];
+  var PARAMS = [
+    ["length_mm", "Length L", 10, 300, 1],
+    ["width_mm", "Width W", 10, 200, 1],
+    ["height_mm", "Height H", 2, 120, 1],
+    ["wall_thickness_mm", "Wall thickness t", 0.5, 40, 0.5],
+    ["fillet_radius_mm", "Corner fillet radius", 0, 20, 0.5]
+  ];
+  var design = { part_id: "DESIGN-001", family: "flanged_plate", length_mm: 100, width_mm: 60, height_mm: 10,
+    wall_thickness_mm: 4, fillet_radius_mm: 0, holes: [{ x_mm: 15, y_mm: 15, diameter_mm: 6 }, { x_mm: 85, y_mm: 45, diameter_mm: 6 }] };
+  var families = [], tasks = [], trace = null, traceIdx = 0, uploadReport = null;
+
+  function api(method, path, payload) {
+    var opts = { method: method, headers: {} };
+    if (payload !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(payload); }
+    return fetch(path, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var data; try { data = JSON.parse(t); } catch (e) { data = { error: "unexpected non-JSON response (HTTP " + r.status + ")" }; }
+        if (!r.ok) { throw new Error(data.error || ("HTTP " + r.status)); }
+        return data;
+      });
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function showErr(id, e) { $(id).textContent = e ? (e.message || String(e)) : ""; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function downloadBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+  function downloadPost(payload, fallbackName) {
+    return fetch("/api/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function (r) {
+        if (!r.ok) { return r.json().then(function (d) { throw new Error(d.error || ("HTTP " + r.status)); }); }
+        var cd = r.headers.get("Content-Disposition") || "";
+        var m = /filename="([^"]+)"/.exec(cd);
+        return r.blob().then(function (b) { downloadBlob(b, m ? m[1] : fallbackName); });
+      });
+  }
+
+  function checksTable(res) {
+    var rows = CHECKS.map(function (c) {
+      var ok = !!res.checks[c];
+      var w = res.check_weights ? res.check_weights[c] : "";
+      return "<tr><td>" + c + "</td><td>" + w + "</td><td><span class='pill " + (ok ? "ok" : "bad") + "'>" + (ok ? "pass" : "fail") + "</span></td></tr>";
+    }).join("");
+    var diag = (res.diagnostics && res.diagnostics.length)
+      ? "<ul class='diag'>" + res.diagnostics.map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") + "</ul>"
+      : "<p class='muted'>No diagnostics: all checks passed.</p>";
+    var warns = (res.warnings && res.warnings.length)
+      ? "<p class='warn'>" + res.warnings.map(esc).join("<br>") + "</p>" : "";
+    return "<div class='reward'>Reward " + Number(res.reward).toFixed(2) + " <span class='pill " + (res.passed ? "ok" : "bad") + "'>" + (res.passed ? "PASSED" : "FAILED") + "</span></div>"
+      + "<table><thead><tr><th>Check</th><th>Weight</th><th>Result</th></tr></thead><tbody>" + rows + "</tbody></table>"
+      + "<h2 style='margin-top:10px'>Diagnostics</h2>" + diag + warns;
+  }
+
+  // ---------- tabs ----------
+  Array.prototype.forEach.call(document.querySelectorAll("nav button"), function (b) {
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll("nav button"), function (x) { x.classList.remove("active"); });
+      Array.prototype.forEach.call(document.querySelectorAll("section.tab"), function (x) { x.classList.remove("active"); });
+      b.classList.add("active"); $("tab-" + b.dataset.tab).classList.add("active");
+    });
+  });
+
+  // ---------- design ----------
+  function buildParamInputs() {
+    $("d-params").innerHTML = PARAMS.map(function (p) {
+      return "<label>" + p[1] + " (mm)</label><div class='row'><input type='range' id='d-" + p[0] + "-r' min='" + p[2] + "' max='" + p[3] + "' step='" + p[4] + "'>"
+        + "<input type='number' id='d-" + p[0] + "' min='" + p[2] + "' step='" + p[4] + "'></div>";
+    }).join("");
+    PARAMS.forEach(function (p) {
+      var r = $("d-" + p[0] + "-r"), n = $("d-" + p[0]);
+      r.addEventListener("input", function () { design[p[0]] = Number(r.value); n.value = r.value; scheduleRender(); });
+      n.addEventListener("input", function () { var v = Number(n.value); if (n.value !== "" && isFinite(v)) { design[p[0]] = v; r.value = v; scheduleRender(); } });
+    });
+  }
+  function syncDesignInputs() {
+    $("d-family").value = design.family;
+    PARAMS.forEach(function (p) { $("d-" + p[0]).value = design[p[0]]; $("d-" + p[0] + "-r").value = design[p[0]]; });
+    $("d-holes").innerHTML = design.holes.map(function (h, i) {
+      return "<tr>" + ["x_mm", "y_mm", "diameter_mm"].map(function (k) {
+        return "<td><input type='number' step='0.5' data-i='" + i + "' data-k='" + k + "' value='" + esc(h[k]) + "'></td>";
+      }).join("") + "<td><button class='btn secondary' data-del='" + i + "' style='margin:0;padding:3px 8px'>x</button></td></tr>";
+    }).join("");
+    Array.prototype.forEach.call($("d-holes").querySelectorAll("input"), function (inp) {
+      inp.addEventListener("input", function () { var v = Number(inp.value); if (inp.value !== "" && isFinite(v)) { design.holes[Number(inp.dataset.i)][inp.dataset.k] = v; scheduleRender(); } });
+    });
+    Array.prototype.forEach.call($("d-holes").querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () { design.holes.splice(Number(b.dataset.del), 1); syncDesignInputs(); scheduleRender(); });
+    });
+    var f = families.filter(function (x) { return x.name === design.family; })[0];
+    $("d-family-desc").textContent = f ? f.description : "";
+  }
+  var renderTimer = null;
+  function scheduleRender() { clearTimeout(renderTimer); renderTimer = setTimeout(renderDesign, 80); }
+  function renderDesign() {
+    api("POST", "/api/render", { spec: design }).then(function (d) {
+      showErr("d-error", null);
+      $("d-svg").innerHTML = d.svg;
+      var p = d.properties;
+      $("d-props").innerHTML = "Envelope extents: " + p.extents_mm.join(" x ") + " mm<br>Analytic volume: " + p.volume_mm3 + " mm<sup>3</sup><br>Holes: " + p.hole_count
+        + "<br>Min edge-distance ratio: " + (p.min_edge_distance_ratio === null ? "n/a" : p.min_edge_distance_ratio) + " (rule: &ge; 1.5)"
+        + "<br>Min wall OK: " + p.min_wall_ok + (p.edge_violations.length ? "<br><span class='err'>" + p.edge_violations.map(esc).join("<br>") + "</span>" : "");
+    }).catch(function (e) { showErr("d-error", e); });
+  }
+  $("d-add-hole").addEventListener("click", function () {
+    design.holes.push({ x_mm: Math.round(design.length_mm / 2), y_mm: Math.round(design.width_mm / 2), diameter_mm: 6 });
+    syncDesignInputs(); scheduleRender();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-dl]"), function (b) {
+    b.addEventListener("click", function () { downloadPost({ kind: b.dataset.dl, spec: design, target: design }).catch(function (e) { showErr("d-error", e); }); });
+  });
+
+  // ---------- tasks ----------
+  function taskOptions() {
+    return tasks.map(function (t) { return "<option value='" + t.part_id + "'>" + t.part_id + " - " + t.family + " - " + t.tier + "</option>"; }).join("");
+  }
+  function taskById(id) { return tasks.filter(function (t) { return t.part_id === id; })[0]; }
+  function describeTask(id) { var t = taskById(id); return t ? "Tier: " + t.tier + ". Injected fault in draft: " + t.injected_fault + "." : ""; }
+
+  // ---------- verify ----------
+  function verifyPayload() {
+    var useTask = document.querySelector("input[name=v-target]:checked").value === "task";
+    var candMode = document.querySelector("input[name=v-cand]:checked").value;
+    var p = {};
+    if (useTask) { p.task_id = $("v-task").value; } else { p.target = design; }
+    if (candMode === "design") { p.candidate = design; }
+    else if (!useTask) { p.candidate = design; }
+    return p;
+  }
+  $("v-run").addEventListener("click", function () {
+    api("POST", "/api/verify", verifyPayload()).then(function (d) {
+      showErr("v-error", null); $("v-svg").innerHTML = d.svg; $("v-result").innerHTML = checksTable(d);
+    }).catch(function (e) { showErr("v-error", e); });
+  });
+  $("v-task").addEventListener("change", function () { $("v-task-info").textContent = describeTask($("v-task").value); });
+
+  // ---------- repair ----------
+  function chart(rewards, upto) {
+    var w = 640, h = 220, pl = 40, pb = 30, pt = 12, pr = 12;
+    var n = Math.max(rewards.length - 1, 1);
+    var X = function (i) { return pl + (w - pl - pr) * (rewards.length > 1 ? i / n : 0.5); };
+    var Y = function (v) { return pt + (h - pt - pb) * (1 - v); };
+    var s = "<svg viewBox='0 0 " + w + " " + h + "' xmlns='http://www.w3.org/2000/svg'>";
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+      s += "<line x1='" + pl + "' y1='" + Y(v) + "' x2='" + (w - pr) + "' y2='" + Y(v) + "' stroke='#e4e7ec'/>";
+      s += "<text x='" + (pl - 6) + "' y='" + (Y(v) + 4) + "' font-size='11' text-anchor='end' fill='#667085'>" + v.toFixed(2) + "</text>";
+    });
+    var pts = rewards.map(function (v, i) { return X(i) + "," + Y(v); }).join(" ");
+    s += "<polyline points='" + pts + "' fill='none' stroke='#c3d5ec' stroke-width='2' stroke-dasharray='4 3'/>";
+    var seen = rewards.slice(0, upto + 1).map(function (v, i) { return X(i) + "," + Y(v); }).join(" ");
+    s += "<polyline points='" + seen + "' fill='none' stroke='#1f3b63' stroke-width='2.5'/>";
+    rewards.forEach(function (v, i) {
+      s += "<circle cx='" + X(i) + "' cy='" + Y(v) + "' r='" + (i === upto ? 6 : 4) + "' fill='" + (i <= upto ? "#1f3b63" : "#c3d5ec") + "'/>";
+      s += "<text x='" + X(i) + "' y='" + (Y(v) - 10) + "' font-size='11' text-anchor='middle' fill='#1d2939'>" + Number(v).toFixed(2) + "</text>";
+      s += "<text x='" + X(i) + "' y='" + (h - 8) + "' font-size='11' text-anchor='middle' fill='#667085'>" + i + "</text>";
+    });
+    s += "</svg>";
+    return s;
+  }
+  function showStep() {
+    if (!trace) { return; }
+    var st = trace.steps[traceIdx];
+    $("r-svg").innerHTML = st.svg;
+    $("r-chart").innerHTML = chart(trace.rewards, traceIdx);
+    $("r-result").innerHTML = "<h2>Iteration " + st.iteration + "</h2>" + checksTable(st)
+      + "<h2 style='margin-top:10px'>Candidate parameters</h2><pre>" + esc(JSON.stringify(st.candidate, null, 2)) + "</pre>";
+    $("r-pos").textContent = "Iteration " + traceIdx + " of " + (trace.steps.length - 1) + (st.passed ? " - passed" : "");
+    $("r-action").textContent = st.action ? "Next: " + st.action : (st.passed ? "Repair loop stopped: candidate passed." : "Repair budget exhausted.");
+    $("r-prev").disabled = traceIdx === 0;
+    $("r-next").disabled = traceIdx >= trace.steps.length - 1;
+  }
+  $("r-load").addEventListener("click", function () {
+    var src = document.querySelector("input[name=r-src]:checked").value;
+    var p = { max_repairs: parseInt($("r-budget").value, 10) };
+    if (src === "task") { p.task_id = $("r-task").value; }
+    else {
+      p.candidate = design;
+      var useTask = document.querySelector("input[name=v-target]:checked").value === "task";
+      if (useTask) { p.task_id = $("v-task").value; } else { p.target = design; }
+    }
+    api("POST", "/api/repair", p).then(function (d) { showErr("r-error", null); trace = d; traceIdx = 0; showStep(); })
+      .catch(function (e) { showErr("r-error", e); });
+  });
+  $("r-next").addEventListener("click", function () { if (trace && traceIdx < trace.steps.length - 1) { traceIdx++; showStep(); } });
+  $("r-prev").addEventListener("click", function () { if (trace && traceIdx > 0) { traceIdx--; showStep(); } });
+  $("r-reset").addEventListener("click", function () { traceIdx = 0; showStep(); });
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-rdl]"), function (b) {
+    b.addEventListener("click", function () {
+      if (!trace) { showErr("r-error", new Error("Load a trace first.")); return; }
+      var fin = trace.steps[trace.steps.length - 1].candidate;
+      downloadPost({ kind: b.dataset.rdl, spec: fin, target: trace.target }).catch(function (e) { showErr("r-error", e); });
+    });
+  });
+
+  // ---------- upload ----------
+  var MAX_BYTES = 2 * 1024 * 1024;
+  function readFileInto(fileInput, area, errId) {
+    fileInput.addEventListener("change", function () {
+      var f = fileInput.files[0]; if (!f) { return; }
+      if (f.size > MAX_BYTES) { showErr(errId, new Error(f.name + " is " + f.size + " bytes; the limit is 2 MB.")); fileInput.value = ""; return; }
+      var reader = new FileReader();
+      reader.onload = function () { area.value = String(reader.result); showErr(errId, null); };
+      reader.onerror = function () { showErr(errId, new Error("Could not read " + f.name)); };
+      reader.readAsText(f);
+    });
+  }
+  readFileInto($("u-step-file"), $("u-step"), "u-error");
+  readFileInto($("u-spec-file"), $("u-spec"), "u-error");
+  $("u-fill").addEventListener("click", function () { $("u-spec").value = JSON.stringify(design, null, 2); });
+  $("u-run").addEventListener("click", function () {
+    showErr("u-error", null); uploadReport = null; $("u-report").disabled = true;
+    var specText = $("u-spec").value, stepText = $("u-step").value;
+    if (!stepText.trim()) { showErr("u-error", new Error("STEP text is empty: upload or paste a STEP AP214 file.")); return; }
+    var spec;
+    try { spec = JSON.parse(specText); } catch (e) { showErr("u-error", new Error("JSON spec is not valid JSON: " + e.message)); return; }
+    if (new Blob([stepText]).size + new Blob([specText]).size > MAX_BYTES - 1024) { showErr("u-error", new Error("STEP + spec exceed the 2 MB request limit.")); return; }
+    api("POST", "/api/verify", { step_text: stepText, target: spec }).then(function (d) {
+      $("u-result").innerHTML = checksTable(d);
+      $("u-svg").innerHTML = d.svg;
+      uploadReport = d.report; $("u-report").disabled = false;
+    }).catch(function (e) { showErr("u-error", e); });
+  });
+  $("u-report").addEventListener("click", function () {
+    if (uploadReport) { downloadBlob(new Blob([JSON.stringify(uploadReport, null, 2)], { type: "application/json" }), "upload_review_report.json"); }
+  });
+
+  // ---------- init ----------
+  buildParamInputs();
+  Promise.all([api("GET", "/api/families"), api("GET", "/api/tasks")]).then(function (res) {
+    families = res[0].families; tasks = res[1].tasks;
+    $("d-family").innerHTML = families.map(function (f) { return "<option value='" + f.name + "'>" + f.name + "</option>"; }).join("");
+    $("d-family").addEventListener("change", function () { design.family = $("d-family").value; syncDesignInputs(); scheduleRender(); });
+    $("v-task").innerHTML = taskOptions(); $("r-task").innerHTML = taskOptions();
+    $("v-task").value = "PART-004"; $("r-task").value = "PART-004";
+    $("v-task-info").textContent = describeTask($("v-task").value);
+    syncDesignInputs(); renderDesign();
+  }).catch(function (e) { showErr("d-error", e); });
+})();
+</script>
+</body>
+</html>
