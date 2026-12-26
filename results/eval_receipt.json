@@ -1,0 +1,37 @@
+{
+  "families": [
+    "flanged_plate",
+    "l_bracket",
+    "stepped_shaft",
+    "clevis_lug",
+    "ribbed_housing"
+  ],
+  "n_tasks": 24,
+  "schema": "agentic_cad.eval_receipt.v1",
+  "summary": {
+    "budget_0": {
+      "mean_reward": 0.6417,
+      "n_tasks": 24,
+      "pass_rate": 0.25,
+      "passed": 6
+    },
+    "budget_1": {
+      "mean_reward": 0.8667,
+      "n_tasks": 24,
+      "pass_rate": 0.75,
+      "passed": 18
+    },
+    "budget_3": {
+      "mean_reward": 1.0,
+      "n_tasks": 24,
+      "pass_rate": 1.0,
+      "passed": 24
+    }
+  },
+  "zero_shot_failure_taxonomy": {
+    "bbox_match": 12,
+    "dfm_clearance_ok": 12,
+    "hole_match": 6,
+    "volume_match": 10
+  }
+}
