@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any, Mapping
 
 PART_FAMILIES = (
@@ -59,7 +61,16 @@ class PartSpec:
 
 
 def analytical_properties(spec: PartSpec) -> dict[str, Any]:
-    """Compute exact analytical bounding box, volume (mm^3), and DFM clearances."""
+    """Compute bounding box, volume (mm^3), and DFM clearances of the generated solid."""
+    try:
+        hash(spec)
+    except TypeError:
+        return _properties(spec)
+    return copy.deepcopy(_cached_properties(spec))
+
+
+def _properties(spec: PartSpec) -> dict[str, Any]:
+    """Compute bounding box, volume (mm^3), and DFM clearances of the generated solid."""
     L, W, H, t = spec.length_mm, spec.width_mm, spec.height_mm, spec.wall_thickness_mm
 
     if spec.family == "flanged_plate":
@@ -116,20 +127,43 @@ def analytical_properties(spec: PartSpec) -> dict[str, Any]:
                 f"hole[{idx}] edge distance {dist_edge:.2f} mm < 1.5*D ({1.5 * d:.2f} mm)"
             )
 
-    min_wall_ok = t >= 2.0
+    physical_wall = t
+    if spec.family == "flanged_plate":
+        physical_wall = min(L, W, H)
+    elif spec.family == "stepped_shaft":
+        physical_wall = 0.7 * W
+    min_wall_ok = physical_wall >= 2.0
     if spec.family == "ribbed_housing" and (2.0 * t >= L or 2.0 * t >= W):
         min_wall_ok = False
 
+    bbox = [0.0, L, 0.0, W, 0.0, H]
+    if spec.family == "stepped_shaft":
+        bbox = [0.0, L, 0.0, W, H / 2.0 - W / 2.0, H / 2.0 + W / 2.0]
+
+    # Report the volume and bounds of the exported tessellated solid when it is valid.
+    from agentic_cad.mesh import GeometryError, build_mesh, mesh_volume
+
+    try:
+        mesh = build_mesh(spec)
+    except GeometryError:
+        mesh = None
+    if mesh is not None:
+        volume_mm3 = mesh_volume([face.loops for face in mesh.faces])
+        pts = [p for face in mesh.faces for loop in face.loops for p in loop]
+        bbox = []
+        for k in range(3):
+            bbox.extend((min(p[k] for p in pts), max(p[k] for p in pts)))
+
     return {
         "bbox_mm": {
-            "x_min": 0.0,
-            "x_max": round(L, 6),
-            "y_min": 0.0,
-            "y_max": round(W, 6),
-            "z_min": 0.0,
-            "z_max": round(H, 6),
+            "x_min": round(bbox[0], 6),
+            "x_max": round(bbox[1], 6),
+            "y_min": round(bbox[2], 6),
+            "y_max": round(bbox[3], 6),
+            "z_min": round(bbox[4], 6),
+            "z_max": round(bbox[5], 6),
         },
-        "extents_mm": [round(L, 6), round(W, 6), round(H, 6)],
+        "extents_mm": [round(bbox[1] - bbox[0], 6), round(bbox[3] - bbox[2], 6), round(bbox[5] - bbox[4], 6)],
         "volume_mm3": round(volume_mm3, 4),
         "hole_count": len(spec.holes),
         "min_edge_distance_ratio": (
@@ -140,25 +174,60 @@ def analytical_properties(spec: PartSpec) -> dict[str, Any]:
     }
 
 
+_cached_properties = lru_cache(maxsize=512)(_properties)
+
+
 def generate_build123d_script(spec: PartSpec, output_step: str = "part.step") -> str:
     """Emit a self-contained build123d (OpenCASCADE) Python script for the part."""
-    holes_code = []
-    for h in spec.holes:
-        holes_code.append(
-            f"        with Locations(({h.x_mm:.3f}, {h.y_mm:.3f}, {spec.height_mm / 2.0:.3f})):\n"
-            f"            Hole(radius={h.diameter_mm / 2.0:.3f}, depth={spec.height_mm:.3f})"
-        )
-    holes_block = "\n".join(holes_code) if holes_code else "        pass"
+    from agentic_cad.mesh import build_mesh, family_boxes
 
-    return (
-        f'"""Auto-generated build123d script for {spec.part_id} ({spec.family})."""\n'
-        "from build123d import Align, Box, BuildPart, Hole, Locations, export_step\n\n"
-        "def build_part():\n"
-        "    with BuildPart() as part:\n"
-        f"        Box({spec.length_mm:.3f}, {spec.width_mm:.3f}, {spec.height_mm:.3f}, "
-        "align=(Align.MIN, Align.MIN, Align.MIN))\n"
-        f"{holes_block}\n"
-        "    return part.part\n\n"
-        'if __name__ == "__main__":\n'
-        f'    export_step(build_part(), "{output_step}")\n'
-    )
+    build_mesh(spec)  # Reject the same unsupported geometry as the STEP exporter.
+    L, W, H = spec.length_mm, spec.width_mm, spec.height_mm
+    lines = [
+        f'"""Auto-generated build123d script for {spec.family}."""',
+        "from build123d import Align, Axis, Box, Cylinder, Pos, Rot, export_step, fillet",
+        "",
+        "",
+        "def build_part():",
+    ]
+    if spec.family == "stepped_shaft":
+        lines += [
+            f"    first = Pos(0, {W / 2!r}, {H / 2!r}) * Rot(0, 90, 0) * "
+            f"Cylinder({W / 2!r}, {0.6 * L!r}, align=(Align.CENTER, Align.CENTER, Align.MIN))",
+            f"    second = Pos({0.6 * L!r}, {W / 2!r}, {H / 2!r}) * Rot(0, 90, 0) * "
+            f"Cylinder({0.35 * W!r}, {0.4 * L!r}, align=(Align.CENTER, Align.CENTER, Align.MIN))",
+            "    part = first + second",
+        ]
+    else:
+        boxes = family_boxes(spec)
+        lines.append(f"    boxes = {[tuple(float(v) for v in b) for b in boxes]!r}")
+        lines += [
+            "    part = None",
+            "    for x0, x1, y0, y1, z0, z1 in boxes:",
+            "        block = Pos(x0, y0, z0) * Box(",
+            "            x1 - x0, y1 - y0, z1 - z0, align=(Align.MIN, Align.MIN, Align.MIN)",
+            "        )",
+            "        part = block if part is None else part + block",
+        ]
+        if spec.fillet_radius_mm > 0:
+            lines.append(
+                f"    part = fillet(part.edges().filter_by(Axis.Z), radius={spec.fillet_radius_mm!r})"
+            )
+
+    bottom = min(0.0, H / 2.0 - W / 2.0) - 1.0
+    top = max(H, H / 2.0 + W / 2.0) + 1.0
+    for h in spec.holes:
+        lines.append(
+            f"    part -= Pos({h.x_mm!r}, {h.y_mm!r}, {bottom!r}) * "
+            f"Cylinder({h.diameter_mm / 2.0!r}, {top - bottom!r}, "
+            "align=(Align.CENTER, Align.CENTER, Align.MIN))"
+        )
+    lines += [
+        "    return part",
+        "",
+        "",
+        'if __name__ == "__main__":',
+        f"    export_step(build_part(), {output_step!r})",
+        "",
+    ]
+    return "\n".join(lines)

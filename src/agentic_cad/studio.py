@@ -30,6 +30,7 @@ from agentic_cad.cad_kernel import (
     generate_build123d_script,
 )
 from agentic_cad.eval_suite import build_benchmark_tasks, repair_step_once
+from agentic_cad.mesh import GeometryError
 from agentic_cad.step_ap214 import export_step_ap214
 from agentic_cad.verifier import VerificationResult, verify_step_against_spec
 
@@ -326,14 +327,10 @@ def _step_warnings(step_text: str, parsed: Mapping[str, Any]) -> list[str]:
         )
     elif "AUTOMOTIVE_DESIGN" not in step_text.upper():
         warnings.append("FILE_SCHEMA does not mention AUTOMOTIVE_DESIGN (AP214)")
-    if parsed.get("analytical_volume_mm3") is None:
+    if not parsed.get("geometry_valid"):
         warnings.append(
-            "no ANALYTICAL_VOLUME_MM3 metadata comment found, so the volume check cannot pass "
-            "(files from this generator embed it as /* ANALYTICAL_VOLUME_MM3=... */)"
-        )
-    if parsed.get("wall_thickness_mm") is None:
-        warnings.append(
-            "no WALL_THICKNESS_MM metadata comment found, so the DFM wall check cannot pass"
+            "closed solid geometry could not be read: "
+            + str(parsed.get("geometry_error") or "unknown geometry error")
         )
     return warnings
 
@@ -356,8 +353,8 @@ def build_report(
         report["candidate_spec"] = spec_to_dict(candidate)
         report["candidate_properties"] = analytical_properties(candidate)
     report["limitations"] = [
-        "Synthetic parametric parts and an analytic kernel; not a general STEP B-Rep checker.",
-        "Volume and wall thickness are read from metadata comments written by this generator.",
+        "The reader supports closed solids with planar faces and straight edges, not general curved STEP models.",
+        "Volume is computed from the solid boundary; wall thickness is estimated by sampling inward rays.",
     ]
     return report
 
@@ -553,7 +550,7 @@ def render_svg(spec: PartSpec, target: PartSpec | None = None) -> str:
 
     for view, prims, vname in ((front, shapes["front"], "front"), (top, shapes["top"], "top")):
         if spec.family == "stepped_shaft":
-            # The STEP bounding box is the L x W x H envelope for every family.
+            # The specified envelope; the exported shaft has its actual cylindrical bounds.
             view_h = H if vname == "front" else W
             out.append(view.rect(0, 0, L, view_h, "env"))
         for p in prims:
@@ -617,7 +614,7 @@ def render_svg(spec: PartSpec, target: PartSpec | None = None) -> str:
 
     footer = (
         f"wall t = {spec.wall_thickness_mm:g} mm | holes: {len(spec.holes)} | "
-        f"analytic volume = {props['volume_mm3']:g} mm^3"
+        f"volume = {props['volume_mm3']:g} mm^3"
     )
     if violating:
         footer += f" | edge-clearance violations: {len(violating)} (red)"
@@ -869,6 +866,8 @@ def dispatch(method: str, path: str, body: bytes = b"") -> Response:
         raise StudioError(f"method {method} not allowed", 405)
     except StudioError as exc:
         return _json_response({"error": exc.message}, exc.status)
+    except GeometryError as exc:
+        return _json_response({"error": str(exc)}, 400)
     except Exception:  # defensive: never leak tracebacks or crash on hostile input
         return _json_response({"error": "internal error while handling the request"}, 500)
 

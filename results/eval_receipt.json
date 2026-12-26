@@ -1,4 +1,5 @@
 {
+  "dataset": "synthetic parametric CAD parts",
   "families": [
     "flanged_plate",
     "l_bracket",
@@ -6,20 +7,24 @@
     "clevis_lug",
     "ribbed_housing"
   ],
+  "hardware": "CPU",
+  "max_search_evaluations_per_repair": 180,
   "n_tasks": 24,
-  "schema": "agentic_cad.eval_receipt.v1",
+  "repair_method": "bounded numerical search using scalar loss and pass/fail feedback",
+  "schema": "agentic_cad.eval_receipt.v2",
+  "split": "fixed deterministic set",
   "summary": {
     "budget_0": {
-      "mean_reward": 0.6417,
+      "mean_reward": 0.5812,
       "n_tasks": 24,
       "pass_rate": 0.25,
       "passed": 6
     },
     "budget_1": {
-      "mean_reward": 0.8667,
+      "mean_reward": 1.0,
       "n_tasks": 24,
-      "pass_rate": 0.75,
-      "passed": 18
+      "pass_rate": 1.0,
+      "passed": 24
     },
     "budget_3": {
       "mean_reward": 1.0,
@@ -29,9 +34,9 @@
     }
   },
   "zero_shot_failure_taxonomy": {
-    "bbox_match": 12,
-    "dfm_clearance_ok": 12,
-    "hole_match": 6,
-    "volume_match": 10
+    "bbox_match": 13,
+    "dfm_clearance_ok": 10,
+    "hole_match": 12,
+    "volume_match": 12
   }
 }

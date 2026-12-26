@@ -102,7 +102,7 @@ def test_repair_trace_matches_eval_suite_logic() -> None:
                 break
             cand = repair_step_once(cand, task["target"], res)
         assert data["rewards"] == expected_rewards
-        assert data["final_passed"] is True
+        assert data["final_passed"] is res.passed
 
 
 def test_repair_trace_helper_records_actions() -> None:
@@ -184,3 +184,10 @@ def test_svg_escapes_part_id() -> None:
     status, data = _post("/api/render", {"spec": dict(PLATE, part_id="<script>x</script>")})
     assert status == 200
     assert "<script>" not in data["svg"]
+
+
+def test_unsupported_geometry_returns_bad_request() -> None:
+    spec = dict(PLATE, holes=[{"x_mm": 1.0, "y_mm": 15.0, "diameter_mm": 6.0}])
+    status, data = _post("/api/generate", {"spec": spec})
+    assert status == 400
+    assert data["error"]

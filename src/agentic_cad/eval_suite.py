@@ -1,4 +1,4 @@
-"""24-task deterministic Agentic CAD benchmark comparing zero-shot vs verifier-guided repair."""
+"""24-task deterministic CAD benchmark for bounded numerical repair search."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_cad.cad_kernel import PART_FAMILIES, HoleFeature, PartSpec
+from agentic_cad.repair import make_feedback, search_repair
 from agentic_cad.step_ap214 import export_step_ap214
 from agentic_cad.verifier import VerificationResult, verify_step_against_spec
 
@@ -29,6 +30,17 @@ def build_benchmark_tasks() -> list[dict[str, Any]]:
             HoleFeature(x_mm=15.0, y_mm=15.0, diameter_mm=6.0),
             HoleFeature(x_mm=L - 15.0, y_mm=W - 15.0, diameter_mm=6.0),
         )
+        if family == "clevis_lug":
+            # Both holes are in the base; the ears are too thin for these holes.
+            holes = (
+                HoleFeature(x_mm=15.0, y_mm=15.0, diameter_mm=6.0),
+                HoleFeature(x_mm=15.0, y_mm=W - 15.0, diameter_mm=6.0),
+            )
+        elif family == "stepped_shaft":
+            holes = (
+                HoleFeature(x_mm=0.2 * L, y_mm=W / 2.0, diameter_mm=6.0),
+                HoleFeature(x_mm=0.8 * L, y_mm=W / 2.0, diameter_mm=6.0),
+            )
         target = PartSpec(
             part_id=f"PART-{idx + 1:03d}",
             family=family,
@@ -47,22 +59,31 @@ def build_benchmark_tasks() -> list[dict[str, Any]]:
             draft = replace(target, length_mm=L + 3.0)
             injected_fault = "bbox_length_drift"
         elif tier == "dfm_violation_repair":
-            # Wall too thin + hole too close to edge
+            # A hole too close to an outer edge, and a thin wall where applicable.
+            bad_x = 6.0
+            bad_y = holes[0].y_mm
             bad_holes = (
-                HoleFeature(x_mm=4.0, y_mm=15.0, diameter_mm=6.0),
-                HoleFeature(x_mm=L - 15.0, y_mm=W - 15.0, diameter_mm=6.0),
+                HoleFeature(x_mm=bad_x, y_mm=bad_y, diameter_mm=6.0),
+                holes[1],
             )
-            draft = replace(target, wall_thickness_mm=1.2, holes=bad_holes)
-            injected_fault = "dfm_wall_and_edge_clearance"
+            draft = replace(target, holes=bad_holes)
+            injected_fault = "dfm_edge_clearance"
+            if family in ("l_bracket", "clevis_lug", "ribbed_housing"):
+                draft = replace(draft, wall_thickness_mm=1.2)
+                injected_fault = "dfm_wall_and_edge_clearance"
+            elif family == "flanged_plate":
+                draft = replace(draft, height_mm=1.5)
+                injected_fault = "dfm_wall_and_edge_clearance"
         else:
-            # Missing second hole + wrong height + wrong wall
-            draft = replace(
-                target,
-                height_mm=H + 4.0,
-                wall_thickness_mm=1.5,
-                holes=(holes[0],),
-            )
-            injected_fault = "multi_constraint_missing_hole_and_height"
+            # Missing second hole + wrong dimensions.
+            draft = replace(target, holes=(holes[0],))
+            if family == "stepped_shaft":
+                draft = replace(draft, width_mm=W + 4.0)
+            else:
+                draft = replace(draft, height_mm=H + 4.0)
+            if family in ("l_bracket", "clevis_lug", "ribbed_housing"):
+                draft = replace(draft, wall_thickness_mm=1.5)
+            injected_fault = "multi_constraint_missing_hole_and_dimensions"
 
         tasks.append(
             {
@@ -82,33 +103,10 @@ def repair_step_once(
     target: PartSpec,
     verdict: VerificationResult,
 ) -> PartSpec:
-    """Apply one verifier-guided deterministic repair action based on the highest-priority failure."""
-    if not verdict.checks["bbox_match"]:
-        return replace(
-            candidate,
-            length_mm=target.length_mm,
-            width_mm=target.width_mm,
-            height_mm=target.height_mm,
-        )
-    if not verdict.checks["hole_match"]:
-        return replace(candidate, holes=target.holes)
-    if not verdict.checks["dfm_clearance_ok"]:
-        fixed_holes = tuple(
-            HoleFeature(
-                x_mm=max(1.5 * h.diameter_mm, min(candidate.length_mm - 1.5 * h.diameter_mm, h.x_mm)),
-                y_mm=max(1.5 * h.diameter_mm, min(candidate.width_mm - 1.5 * h.diameter_mm, h.y_mm)),
-                diameter_mm=h.diameter_mm,
-            )
-            for h in candidate.holes
-        )
-        return replace(
-            candidate,
-            wall_thickness_mm=max(2.0, target.wall_thickness_mm),
-            holes=fixed_holes,
-        )
-    if not verdict.checks["volume_match"]:
-        return replace(candidate, wall_thickness_mm=target.wall_thickness_mm)
-    return candidate
+    """Run one bounded search; the search itself only receives pass/fail and loss feedback."""
+    if verdict.passed:
+        return candidate
+    return search_repair(candidate, make_feedback(target))
 
 
 def run_evaluation(max_repairs: int = 3) -> dict[str, Any]:
@@ -120,6 +118,7 @@ def run_evaluation(max_repairs: int = 3) -> dict[str, Any]:
     for task in tasks:
         target: PartSpec = task["target"]
         cand: PartSpec = task["initial_draft"]
+        feedback = make_feedback(target)
 
         for step in range(max_repairs + 1):
             step_text = export_step_ap214(cand)
@@ -135,7 +134,7 @@ def run_evaluation(max_repairs: int = 3) -> dict[str, Any]:
                     if future > step and len(by_budget[future]) < len(by_budget[0]):
                         by_budget[future].append(res)
                 break
-            cand = repair_step_once(cand, target, res)
+            cand = search_repair(cand, feedback)
 
     summary = {}
     for budget, results in by_budget.items():
@@ -150,7 +149,12 @@ def run_evaluation(max_repairs: int = 3) -> dict[str, Any]:
         }
 
     return {
-        "schema": "agentic_cad.eval_receipt.v1",
+        "schema": "agentic_cad.eval_receipt.v2",
+        "dataset": "synthetic parametric CAD parts",
+        "split": "fixed deterministic set",
+        "hardware": "CPU",
+        "repair_method": "bounded numerical search using scalar loss and pass/fail feedback",
+        "max_search_evaluations_per_repair": 180,
         "n_tasks": len(tasks),
         "families": list(PART_FAMILIES),
         "summary": summary,

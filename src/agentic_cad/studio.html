@@ -81,7 +81,7 @@
     <div>
       <div class="svgbox" id="d-svg"></div>
       <div class="card" style="margin-top:16px">
-        <h2>Analytic properties</h2>
+        <h2>Geometry properties</h2>
         <div id="d-props" class="muted"></div>
       </div>
     </div>
@@ -274,7 +274,7 @@
       showErr("d-error", null);
       $("d-svg").innerHTML = d.svg;
       var p = d.properties;
-      $("d-props").innerHTML = "Envelope extents: " + p.extents_mm.join(" x ") + " mm<br>Analytic volume: " + p.volume_mm3 + " mm<sup>3</sup><br>Holes: " + p.hole_count
+      $("d-props").innerHTML = "Envelope extents: " + p.extents_mm.join(" x ") + " mm<br>Volume: " + p.volume_mm3 + " mm<sup>3</sup><br>Holes: " + p.hole_count
         + "<br>Min edge-distance ratio: " + (p.min_edge_distance_ratio === null ? "n/a" : p.min_edge_distance_ratio) + " (rule: &ge; 1.5)"
         + "<br>Min wall OK: " + p.min_wall_ok + (p.edge_violations.length ? "<br><span class='err'>" + p.edge_violations.map(esc).join("<br>") + "</span>" : "");
     }).catch(function (e) { showErr("d-error", e); });

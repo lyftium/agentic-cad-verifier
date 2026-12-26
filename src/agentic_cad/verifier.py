@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,9 +34,14 @@ def verify_step_against_spec(
     target = analytical_properties(target_spec)
     diagnostics: list[str] = []
 
-    schema_ok = bool(parsed["schema_valid"] and parsed["solid_count"] >= 1 and parsed["plane_count"] >= 6)
+    schema_ok = bool(
+        parsed["schema_valid"]
+        and parsed.get("geometry_valid")
+        and parsed["solid_count"] == 1
+    )
     if not schema_ok:
-        diagnostics.append("invalid STEP AP214 structure or missing MANIFOLD_SOLID_BREP")
+        reason = parsed.get("geometry_error") or "missing closed solid"
+        diagnostics.append(f"invalid STEP AP214 solid: {reason}")
 
     # Bounding-box extents check
     bbox_ok = False
@@ -61,22 +67,40 @@ def verify_step_against_spec(
                 f"volume mismatch: got {cand_vol:.2f} mm^3 vs target {target_vol:.2f} mm^3 (rel_err={rel_err:.4f})"
             )
     else:
-        diagnostics.append("missing analytical volume metadata in STEP")
+        diagnostics.append("cannot compute volume from a closed STEP solid")
 
-    # Hole count + diameter match
+    # Hole count, diameter and position match
     cand_cyls = parsed["cylinders"]
-    hole_ok = len(cand_cyls) == len(target_spec.holes)
+    centers = parsed["hole_centers"]
+    hole_ok = len(cand_cyls) == len(target_spec.holes) == len(centers)
     if hole_ok and target_spec.holes:
-        cand_diams = sorted(c["diameter_mm"] for c in cand_cyls)
-        tgt_diams = sorted(h.diameter_mm for h in target_spec.holes)
-        hole_ok = all(abs(a - b) <= bbox_tol_mm for a, b in zip(cand_diams, tgt_diams))
+        # Bipartite matching allows every target hole to match one measured hole.
+        assigned: dict[int, int] = {}
+
+        def match(i: int, seen: set[int]) -> bool:
+            th = target_spec.holes[i]
+            for j, (cyl, center) in enumerate(zip(cand_cyls, centers)):
+                if j in seen:
+                    continue
+                if (
+                    abs(cyl["diameter_mm"] - th.diameter_mm) <= bbox_tol_mm
+                    and math.hypot(center[0] - th.x_mm, center[1] - th.y_mm) <= bbox_tol_mm
+                ):
+                    seen.add(j)
+                    if j not in assigned or match(assigned[j], seen):
+                        assigned[j] = i
+                        return True
+            return False
+
+        hole_ok = all(match(i, set()) for i in range(len(target_spec.holes)))
     if not hole_ok:
         diagnostics.append(
-            f"hole feature mismatch: got {len(cand_cyls)} cylinders vs target {len(target_spec.holes)}"
+            f"hole feature mismatch: got {len(cand_cyls)} holes vs target {len(target_spec.holes)}; "
+            "count, diameter and position must match"
         )
 
     # DFM clearance check (wall thickness >= 2.0 mm + hole edge distance >= 1.5*D)
-    dfm_ok = True
+    dfm_ok = schema_ok
     wall = parsed["wall_thickness_mm"]
     if wall is None or wall < 2.0:
         dfm_ok = False
