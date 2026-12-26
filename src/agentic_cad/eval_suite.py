@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -140,7 +141,9 @@ def run_evaluation(max_repairs: int = 3) -> dict[str, Any]:
     for budget, results in by_budget.items():
         n = len(results)
         n_pass = sum(1 for r in results if r.passed)
-        mean_reward = sum(r.reward for r in results) / n if n else 0.0
+        # math.fsum is exactly rounded, so the mean does not depend on the
+        # float summation used by the running Python version (3.11 vs 3.12+).
+        mean_reward = math.fsum(r.reward for r in results) / n if n else 0.0
         summary[f"budget_{budget}"] = {
             "n_tasks": n,
             "passed": n_pass,
