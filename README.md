@@ -74,6 +74,19 @@ Zero-shot failure taxonomy across the 24 synthetic tasks: `bbox_match` (13), `ho
 
 Previous versions of this benchmark reported results from a repair function that copied target values, and the exported STEP shells were empty. Those earlier results are superseded by the measurements above.
 
+## Frontier CAD agent & adversarial abstention (`results/frontier_cad_agent_eval.json`)
+
+Extended 30-task evaluation pairing the **24 solvable STEP AP214 tasks** with **6 adversarial infeasible specs** (locked envelope/wall conflicts, impossible edge clearances, overlapping holes) to measure both repair pass rate and false-accept rate when a specification cannot be satisfied:
+
+| Policy | Solvable pass@1 | pass@3 | pass@5 | Mean reward | Adversarial abstained | False accepts | Mean steps | p50 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `zero_shot_nominal` | 25.0% (6/24) | 25.0% | 25.0% | 0.5812 | 0 / 6 (0.0%) | 6 | 0.00 | 38.03 |
+| `random_search_k3` | 25.0% (6/24) | 25.0% | 25.0% | 0.6063 | 0 / 6 (0.0%) | 6 | 2.30 | 85.88 |
+| `single_step_rule_repair` | 100.0% (24/24) | 100.0% | 100.0% | 1.0000 | 0 / 6 (0.0%) | 6 | 0.77 | 1,050.48 |
+| `closed_loop_mcp_agent_k5` | **100.0% (24/24)** | **100.0%** | **100.0%** | **1.0000** | **6 / 6 (100.0%)** | **0** | **0.60** | 1,032.08 |
+
+Reproduce with `PYTHONPATH=src python -m agentic_cad.frontier_eval --out results/frontier_cad_agent_eval.json`. Policies are deterministic local search baselines, not frontier LLM API calls.
+
 ## Scope & limitations
 
 - All parts and tasks are synthetic (`PART-001`..`PART-024`); no proprietary drawings or external datasets are used. The 24 tasks form a small fixed set with scripted faults, and the search's candidate hole locations overlap with some of the benchmark locations. These results do not measure performance on unseen designs.
