@@ -20,6 +20,56 @@ class RepairFeedback:
     loss: float
 
 
+@dataclass(frozen=True)
+class TraceStep:
+    """One recorded candidate trial inside a TraceCAD-style repair loop."""
+
+    step: int
+    parameter: str
+    hole_index: int | None
+    delta: float
+    prev_loss: float
+    new_loss: float
+    outcome: str
+    passed: bool
+
+
+@dataclass(frozen=True)
+class RepairTrace:
+    """Persistent execution trace capturing accepted, reverted, and invalid CAD trials."""
+
+    initial_loss: float
+    final_loss: float
+    passed: bool
+    evaluations: int
+    accepted_steps: int
+    reverted_steps: int
+    steps: tuple[TraceStep, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "initial_loss": round(self.initial_loss, 6),
+            "final_loss": round(self.final_loss, 6),
+            "passed": self.passed,
+            "evaluations": self.evaluations,
+            "accepted_steps": self.accepted_steps,
+            "reverted_steps": self.reverted_steps,
+            "steps": [
+                {
+                    "step": s.step,
+                    "parameter": s.parameter,
+                    "hole_index": s.hole_index,
+                    "delta": s.delta,
+                    "prev_loss": round(s.prev_loss, 6),
+                    "new_loss": round(s.new_loss, 6),
+                    "outcome": s.outcome,
+                    "passed": s.passed,
+                }
+                for s in self.steps
+            ],
+        }
+
+
 def make_feedback(target: PartSpec) -> Callable[[PartSpec], RepairFeedback]:
     """Create a callback that returns only whether a trial passes and a scalar loss."""
     from agentic_cad.step_ap214 import export_step_ap214
@@ -111,31 +161,61 @@ class _Stop(Exception):
     pass
 
 
-def search_repair(
+def search_repair_with_trace(
     candidate: PartSpec,
     evaluate: Callable[[PartSpec], RepairFeedback],
     max_evaluations: int = 180,
-) -> PartSpec:
-    """Improve a candidate by trying parameter changes and keeping lower-loss trials."""
+) -> tuple[PartSpec, RepairTrace]:
+    """Run bounded numerical CAD repair while logging every accepted, reverted, or invalid trial."""
     best = candidate
     best_fb = evaluate(candidate)
+    initial_loss = best_fb.loss
+    trace_steps: list[TraceStep] = []
+    accepted = 0
+    reverted = 0
     if best_fb.passed:
-        return candidate
+        return candidate, RepairTrace(
+            initial_loss=initial_loss,
+            final_loss=best_fb.loss,
+            passed=True,
+            evaluations=0,
+            accepted_steps=0,
+            reverted_steps=0,
+            steps=(),
+        )
     evaluations = 0
 
-    def consider(trial: PartSpec) -> bool:
-        nonlocal best, best_fb, evaluations
+    def consider(
+        trial: PartSpec,
+        parameter: str = "unknown",
+        hole_index: int | None = None,
+        delta: float = 0.0,
+    ) -> bool:
+        nonlocal best, best_fb, evaluations, accepted, reverted
         if evaluations >= max_evaluations:
             raise _Stop
         evaluations += 1
+        prev_loss = best_fb.loss
         if trial.validate():
+            reverted += 1
+            trace_steps.append(
+                TraceStep(evaluations, parameter, hole_index, delta, prev_loss, prev_loss, "invalid", False)
+            )
             return False
         fb = evaluate(trial)
         if fb.loss < best_fb.loss - 1e-9 or (fb.passed and not best_fb.passed):
             best, best_fb = trial, fb
+            accepted += 1
+            trace_steps.append(
+                TraceStep(evaluations, parameter, hole_index, delta, prev_loss, fb.loss, "accepted", fb.passed)
+            )
             if fb.passed:
                 raise _Stop
             return True
+        reverted += 1
+        trace_steps.append(
+            TraceStep(evaluations, parameter, hole_index, delta, prev_loss, fb.loss, "reverted", fb.passed)
+        )
         return False
 
     def with_hole(spec: PartSpec, index: int, **changes) -> PartSpec:
@@ -163,28 +243,26 @@ def search_repair(
         return with_hole(best, index, **{name: round(getattr(best.holes[index], name) + delta, 6)})
 
     def coordinate_search():
-            for step in (4.0, 2.0, 1.0, 0.5, 0.2, 0.1):
-                for name, index in parameters():
-                    if index is not None and index >= len(best.holes):
-                        continue
-                    for direction in (1.0, -1.0):
-                        if consider(changed(name, index, direction * step)):
-                            # Continue in the same direction while the loss decreases.
-                            for _ in range(12):
-                                if not consider(changed(name, index, direction * step)):
-                                    break
-                            break
+        for step in (4.0, 2.0, 1.0, 0.5, 0.2, 0.1):
+            for name, index in parameters():
+                if index is not None and index >= len(best.holes):
+                    continue
+                for direction in (1.0, -1.0):
+                    dval = direction * step
+                    if consider(changed(name, index, dval), parameter=name, hole_index=index, delta=dval):
+                        for _ in range(12):
+                            if not consider(changed(name, index, dval), parameter=name, hole_index=index, delta=dval):
+                                break
+                        break
 
     try:
-        # Try removing an unnecessary hole.
         for i in range(len(best.holes) - 1, -1, -1):
             if i < len(best.holes):
                 holes = best.holes[:i] + best.holes[i + 1 :]
-                consider(replace(best, holes=holes))
+                consider(replace(best, holes=holes), parameter="remove_hole", hole_index=i, delta=-1.0)
 
         coordinate_search()
 
-        # Probe possible locations for one additional hole.
         diameter = best.holes[0].diameter_mm if best.holes else 6.0
         L, W = best.length_mm, best.width_mm
         start_count = len(best.holes)
@@ -196,13 +274,31 @@ def search_repair(
             x, y = round(x, 6), round(y, 6)
             if len(best.holes) == start_count:
                 trial = replace(best, holes=best.holes + (HoleFeature(x, y, diameter),))
+                consider(trial, parameter="add_hole", hole_index=len(best.holes), delta=1.0)
             else:
                 trial = with_hole(best, len(best.holes) - 1, x_mm=x, y_mm=y)
-            consider(trial)
-
+                consider(trial, parameter="move_hole", hole_index=len(best.holes) - 1, delta=0.0)
 
         if len(best.holes) > start_count:
             coordinate_search()
     except _Stop:
         pass
-    return best
+    trace = RepairTrace(
+        initial_loss=initial_loss,
+        final_loss=best_fb.loss,
+        passed=best_fb.passed,
+        evaluations=evaluations,
+        accepted_steps=accepted,
+        reverted_steps=reverted,
+        steps=tuple(trace_steps),
+    )
+    return best, trace
+
+
+def search_repair(
+    candidate: PartSpec,
+    evaluate: Callable[[PartSpec], RepairFeedback],
+    max_evaluations: int = 180,
+) -> PartSpec:
+    """Improve a candidate by trying parameter changes and keeping lower-loss trials."""
+    return search_repair_with_trace(candidate, evaluate, max_evaluations=max_evaluations)[0]

@@ -259,3 +259,20 @@ def test_unsupported_hole_is_rejected() -> None:
     bad = replace(_plate(), holes=(HoleFeature(1.0, 20.0, 6.0),))
     with pytest.raises(GeometryError):
         export_step_ap214(bad)
+
+
+def test_search_repair_with_trace_records_accepted_and_reverted_steps() -> None:
+    from agentic_cad.repair import make_feedback, search_repair_with_trace
+
+    target = _plate()
+    perturbed = replace(target, length_mm=104.0, width_mm=58.0)
+    repaired, trace = search_repair_with_trace(perturbed, make_feedback(target))
+    assert repaired == search_repair(perturbed, make_feedback(target))
+    assert trace.passed is True
+    assert trace.final_loss <= trace.initial_loss
+    assert trace.accepted_steps >= 1
+    assert trace.evaluations >= trace.accepted_steps
+    payload = trace.to_dict()
+    assert json.loads(json.dumps(payload))["accepted_steps"] == trace.accepted_steps
+    assert "reverted_steps" in payload
+    assert "steps" in payload and len(payload["steps"]) == trace.evaluations
