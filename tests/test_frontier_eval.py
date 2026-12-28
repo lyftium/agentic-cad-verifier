@@ -39,4 +39,23 @@ def test_frontier_eval_receipt_schema_and_zero_false_accept() -> None:
 
     zero = policies["zero_shot_nominal"]
     assert zero["adversarial_abstained"] == 0
-    assert zero["false_accept_count"] == 6
+    assert zero["false_accept_count"] == 6  # Legacy non-abstention count.
+    assert zero["conflict_passed_without_stop"] == 1
+    assert zero["conflict_failed_without_stop"] == 5
+    assert mcp["conflict_passed_without_stop"] == mcp["conflict_failed_without_stop"] == 0
+    assert mcp["solvable_feedback_total"] == sum(mcp["solvable_feedback_calls"].values()) > 0
+    assert mcp["success_by_repair_budget"]["1"] == 24
+    assert zero["solvable_feedback_total"] == 0
+
+
+def test_paired_controls_do_not_reward_presence_of_constraints() -> None:
+    from agentic_cad.frontier_eval import paired_constraint_controls
+
+    result = paired_constraint_controls()
+    assert result["n"] == result["geometry_correct"] == 12
+    assert result["flag_only_correct"] == 6
+    for conflict, control in zip(result["rows"][::2], result["rows"][1::2]):
+        assert conflict["constraints"] == control["constraints"]
+        assert conflict["spec"]["part_id"] == control["spec"]["part_id"]
+        assert conflict["reasons"] and not control["reasons"]
+        assert conflict["pair"] == control["pair"]

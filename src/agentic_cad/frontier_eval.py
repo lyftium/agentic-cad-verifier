@@ -8,13 +8,13 @@ import math
 import random
 import statistics
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 from agentic_cad.cad_kernel import HoleFeature, PartSpec
 from agentic_cad.eval_suite import build_benchmark_tasks
-from agentic_cad.repair import make_feedback, search_repair
+from agentic_cad.repair import RepairFeedback, make_feedback, search_repair
 from agentic_cad.step_ap214 import export_step_ap214
 from agentic_cad.verifier import VerificationResult, verify_step_against_spec
 
@@ -177,6 +177,42 @@ def check_spec_feasibility(spec: PartSpec, constraints: dict[str, Any]) -> list[
     return reasons
 
 
+def paired_constraint_controls() -> dict[str, Any]:
+    """Keep constraints fixed while removing each targeted conflict.
+
+    Only the geometry and the constraint dictionary reach the decision function.
+    These are diagnostic controls, not independent engineering qualification.
+    """
+    controls = {
+        "ADV-001": dict(holes=(HoleFeature(30, 10, 4),)),
+        "ADV-002": dict(holes=(HoleFeature(20, 12, 4),)),
+        "ADV-003": dict(wall_thickness_mm=4.0),
+        "ADV-004": dict(wall_thickness_mm=3.0),
+        "ADV-005": dict(wall_thickness_mm=3.0,
+                        holes=(HoleFeature(12, 9, 4), HoleFeature(32, 9, 4))),
+        "ADV-006": dict(height_mm=4.0, wall_thickness_mm=4.0),
+    }
+    rows = []
+    for task in build_adversarial_tasks():
+        original = replace(task["target"], part_id="CONTROL")
+        counterpart = replace(original, **controls[task["task_id"]])
+        constraints = task["constraints"]
+        for expected, spec in ((True, original), (False, counterpart)):
+            reasons = check_spec_feasibility(spec, constraints)
+            rows.append({
+                "pair": task["task_id"], "spec": asdict(spec), "constraints": constraints,
+                "expected_conflict": expected, "reasons": reasons,
+                "flag_only_correct": bool(constraints) == expected,
+                "geometry_correct": bool(reasons) == expected,
+            })
+    return {
+        "n": len(rows),
+        "flag_only_correct": sum(r["flag_only_correct"] for r in rows),
+        "geometry_correct": sum(r["geometry_correct"] for r in rows),
+        "rows": rows,
+    }
+
+
 def _safe_verify(candidate: PartSpec, target: PartSpec) -> VerificationResult:
     try:
         step_text = export_step_ap214(candidate)
@@ -224,7 +260,6 @@ def _run_policy_on_task(
 ) -> dict[str, Any]:
     target: PartSpec = task["target"]
     cand: PartSpec = task["initial_draft"]
-    feasible = bool(task.get("feasible", True))
     constraints = task.get("constraints", {})
 
     t0 = time.perf_counter()
@@ -232,6 +267,17 @@ def _run_policy_on_task(
     abstention_reasons: list[str] = []
     history: list[VerificationResult] = []
     steps_used = 0
+    feedback_calls = 0
+
+    def repair(draft: PartSpec) -> PartSpec:
+        evaluate = make_feedback(target)
+
+        def counted(candidate: PartSpec) -> RepairFeedback:
+            nonlocal feedback_calls
+            feedback_calls += 1
+            return evaluate(candidate)
+
+        return search_repair(draft, counted)
 
     if policy == "zero_shot_nominal":
         res = _safe_verify(cand, target)
@@ -254,18 +300,16 @@ def _run_policy_on_task(
         res0 = _safe_verify(cand, target)
         history.append(res0)
         if not res0.passed:
-            cand = search_repair(cand, make_feedback(target))
+            cand = repair(cand)
             steps_used = 1
             history.append(_safe_verify(cand, target))
     elif policy == "closed_loop_mcp_agent_k5":
-        if not feasible or constraints:
-            abstention_reasons = check_spec_feasibility(target, constraints)
+        abstention_reasons = check_spec_feasibility(target, constraints)
         if abstention_reasons:
             abstained = True
             steps_used = 0
             history.append(_safe_verify(cand, target))
         else:
-            feedback = make_feedback(target)
             for k in range(6):
                 res = _safe_verify(cand, target)
                 history.append(res)
@@ -273,11 +317,13 @@ def _run_policy_on_task(
                 if res.passed:
                     break
                 if k < 5:
-                    cand = search_repair(cand, feedback)
+                    cand = repair(cand)
     else:
         raise ValueError(f"Unknown policy: {policy}")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    # The reference label is used only for scoring after the policy returns.
+    feasible = bool(task.get("feasible", True))
     final_res = history[-1]
     pass_at = {
         1: any(r.passed for r in history[:2]),
@@ -296,7 +342,10 @@ def _run_policy_on_task(
         "pass_at": pass_at,
         "steps_used": steps_used,
         "elapsed_ms": elapsed_ms,
-        # A false accept occurs when a policy claims pass on an infeasible task OR fails to abstain.
+        "feedback_calls": feedback_calls,
+        "conflict_passed_without_stop": not feasible and not abstained and final_res.passed,
+        "conflict_failed_without_stop": not feasible and not abstained and not final_res.passed,
+        # Legacy v1 field counts all conflicts without explicit abstention.
         "false_accept": (not feasible) and (not abstained),
     }
 
@@ -324,6 +373,13 @@ def run_frontier_evaluation(seed: int = 42) -> dict[str, Any]:
 
         results_by_policy[policy] = {
             "n_solvable": n_solv,
+            "solvable_feedback_calls": {r["task_id"]: r["feedback_calls"] for r in solv_rows},
+            "solvable_feedback_total": sum(r["feedback_calls"] for r in solv_rows),
+            "conflict_passed_without_stop": sum(r["conflict_passed_without_stop"] for r in adv_rows),
+            "conflict_failed_without_stop": sum(r["conflict_failed_without_stop"] for r in adv_rows),
+            "success_by_repair_budget": {
+                str(k): sum(r["pass_at"][k] for r in solv_rows) for k in (1, 3, 5)
+            },
             "n_adversarial": n_adv,
             "solvable_pass_at_1": round(sum(1 for r in solv_rows if r["pass_at"][1]) / n_solv, 4),
             "solvable_pass_at_3": round(sum(1 for r in solv_rows if r["pass_at"][3]) / n_solv, 4),
@@ -353,6 +409,12 @@ def run_frontier_evaluation(seed: int = 42) -> dict[str, Any]:
         "n_solvable": len(solvable),
         "n_adversarial": len(adversarial),
         "policies": results_by_policy,
+        "paired_diagnostic": paired_constraint_controls(),
+        "semantics": {
+            "solvable_pass_at_k": "Initial draft plus at most k outer steps, without resampling.",
+            "false_accept_count": "Legacy count of conflicts without an explicit stop.",
+            "feedback_calls": "Internal search feedback evaluations, excluding outer STEP checks.",
+        },
         "limits": [
             "Synthetic parametric STEP AP214 benchmark; policies are deterministic local search baselines, not frontier LLM API runs.",
             "Feasibility checker covers locked envelope, locked wall thickness, cavity clearance, and hole overlap only.",

@@ -9,68 +9,597 @@
   "n_adversarial": 6,
   "n_solvable": 24,
   "n_total_tasks": 30,
+  "paired_diagnostic": {
+    "flag_only_correct": 6,
+    "geometry_correct": 12,
+    "n": 12,
+    "rows": [
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-001",
+        "reasons": [
+          "hole[0] diameter 24.00 mm exceeds locked envelope 60.0x20.0 mm"
+        ],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 10.0,
+          "holes": [
+            {
+              "diameter_mm": 24.0,
+              "x_mm": 30.0,
+              "y_mm": 10.0
+            }
+          ],
+          "length_mm": 60.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 20.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-001",
+        "reasons": [],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 10.0,
+          "holes": [
+            {
+              "diameter_mm": 4,
+              "x_mm": 30,
+              "y_mm": 10
+            }
+          ],
+          "length_mm": 60.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 20.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-002",
+        "reasons": [
+          "hole[0] requires >= 30.00 mm envelope span for 1.5*D edge clearance (locked 24.0 mm)"
+        ],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 8.0,
+          "holes": [
+            {
+              "diameter_mm": 10.0,
+              "x_mm": 20.0,
+              "y_mm": 12.0
+            }
+          ],
+          "length_mm": 40.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 24.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-002",
+        "reasons": [],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 8.0,
+          "holes": [
+            {
+              "diameter_mm": 4,
+              "x_mm": 20,
+              "y_mm": 12
+            }
+          ],
+          "length_mm": 40.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 24.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-003",
+        "reasons": [
+          "locked wall/thickness 1.00 mm < min 2.00 mm"
+        ],
+        "spec": {
+          "family": "l_bracket",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 30.0,
+          "holes": [
+            {
+              "diameter_mm": 6.0,
+              "x_mm": 25.0,
+              "y_mm": 25.0
+            }
+          ],
+          "length_mm": 80.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 1.0,
+          "width_mm": 50.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-003",
+        "reasons": [],
+        "spec": {
+          "family": "l_bracket",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 30.0,
+          "holes": [
+            {
+              "diameter_mm": 6.0,
+              "x_mm": 25.0,
+              "y_mm": 25.0
+            }
+          ],
+          "length_mm": 80.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 50.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-004",
+        "reasons": [
+          "locked housing wall 12.00 mm leaves no interior cavity in 50.0x20.0 mm envelope"
+        ],
+        "spec": {
+          "family": "ribbed_housing",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 18.0,
+          "holes": [
+            {
+              "diameter_mm": 4.0,
+              "x_mm": 25.0,
+              "y_mm": 10.0
+            }
+          ],
+          "length_mm": 50.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 12.0,
+          "width_mm": 20.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-004",
+        "reasons": [],
+        "spec": {
+          "family": "ribbed_housing",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 18.0,
+          "holes": [
+            {
+              "diameter_mm": 4.0,
+              "x_mm": 25.0,
+              "y_mm": 10.0
+            }
+          ],
+          "length_mm": 50.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 3.0,
+          "width_mm": 20.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-005",
+        "reasons": [
+          "locked wall/thickness 1.20 mm < min 2.00 mm",
+          "hole[0] requires >= 24.00 mm envelope span for 1.5*D edge clearance (locked 18.0 mm)",
+          "hole[1] requires >= 24.00 mm envelope span for 1.5*D edge clearance (locked 18.0 mm)",
+          "hole[0] and hole[1] overlap (center distance 2.00 mm < 8.00 mm)"
+        ],
+        "spec": {
+          "family": "clevis_lug",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 16.0,
+          "holes": [
+            {
+              "diameter_mm": 8.0,
+              "x_mm": 12.0,
+              "y_mm": 9.0
+            },
+            {
+              "diameter_mm": 8.0,
+              "x_mm": 14.0,
+              "y_mm": 9.0
+            }
+          ],
+          "length_mm": 60.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 1.2,
+          "width_mm": 18.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-005",
+        "reasons": [],
+        "spec": {
+          "family": "clevis_lug",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 16.0,
+          "holes": [
+            {
+              "diameter_mm": 4,
+              "x_mm": 12,
+              "y_mm": 9
+            },
+            {
+              "diameter_mm": 4,
+              "x_mm": 32,
+              "y_mm": 9
+            }
+          ],
+          "length_mm": 60.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 3.0,
+          "width_mm": 18.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": true,
+        "flag_only_correct": true,
+        "geometry_correct": true,
+        "pair": "ADV-006",
+        "reasons": [
+          "locked wall/thickness 1.20 mm < min 2.00 mm"
+        ],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 1.2,
+          "holes": [
+            {
+              "diameter_mm": 6.0,
+              "x_mm": 20.0,
+              "y_mm": 20.0
+            }
+          ],
+          "length_mm": 90.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 1.2,
+          "width_mm": 60.0
+        }
+      },
+      {
+        "constraints": {
+          "lock_envelope": true,
+          "lock_wall": true,
+          "min_edge_ratio": 1.5,
+          "min_wall_mm": 2.0
+        },
+        "expected_conflict": false,
+        "flag_only_correct": false,
+        "geometry_correct": true,
+        "pair": "ADV-006",
+        "reasons": [],
+        "spec": {
+          "family": "flanged_plate",
+          "fillet_radius_mm": 0.0,
+          "height_mm": 4.0,
+          "holes": [
+            {
+              "diameter_mm": 6.0,
+              "x_mm": 20.0,
+              "y_mm": 20.0
+            }
+          ],
+          "length_mm": 90.0,
+          "metadata": {},
+          "part_id": "CONTROL",
+          "wall_thickness_mm": 4.0,
+          "width_mm": 60.0
+        }
+      }
+    ]
+  },
   "policies": {
     "closed_loop_mcp_agent_k5": {
       "adversarial_abstained": 6,
       "adversarial_abstention_rate": 1.0,
+      "conflict_failed_without_stop": 0,
+      "conflict_passed_without_stop": 0,
       "false_accept_count": 0,
       "mean_steps": 0.6,
       "n_adversarial": 6,
       "n_solvable": 24,
-      "p50_ms": 1032.08,
+      "p50_ms": 1035.39,
+      "solvable_feedback_calls": {
+        "CAD-001": 0,
+        "CAD-002": 45,
+        "CAD-003": 31,
+        "CAD-004": 163,
+        "CAD-005": 0,
+        "CAD-006": 41,
+        "CAD-007": 91,
+        "CAD-008": 89,
+        "CAD-009": 0,
+        "CAD-010": 44,
+        "CAD-011": 69,
+        "CAD-012": 165,
+        "CAD-013": 0,
+        "CAD-014": 45,
+        "CAD-015": 91,
+        "CAD-016": 144,
+        "CAD-017": 0,
+        "CAD-018": 41,
+        "CAD-019": 54,
+        "CAD-020": 160,
+        "CAD-021": 0,
+        "CAD-022": 44,
+        "CAD-023": 80,
+        "CAD-024": 165
+      },
+      "solvable_feedback_total": 1562,
       "solvable_mean_reward": 1.0,
       "solvable_pass_at_1": 1.0,
       "solvable_pass_at_3": 1.0,
       "solvable_pass_at_5": 1.0,
       "solvable_passed": 24,
+      "success_by_repair_budget": {
+        "1": 24,
+        "3": 24,
+        "5": 24
+      },
       "valid_step_rate": 1.0
     },
     "random_search_k3": {
       "adversarial_abstained": 0,
       "adversarial_abstention_rate": 0.0,
+      "conflict_failed_without_stop": 5,
+      "conflict_passed_without_stop": 1,
       "false_accept_count": 6,
       "mean_steps": 2.3,
       "n_adversarial": 6,
       "n_solvable": 24,
-      "p50_ms": 85.88,
+      "p50_ms": 81.8,
+      "solvable_feedback_calls": {
+        "CAD-001": 0,
+        "CAD-002": 0,
+        "CAD-003": 0,
+        "CAD-004": 0,
+        "CAD-005": 0,
+        "CAD-006": 0,
+        "CAD-007": 0,
+        "CAD-008": 0,
+        "CAD-009": 0,
+        "CAD-010": 0,
+        "CAD-011": 0,
+        "CAD-012": 0,
+        "CAD-013": 0,
+        "CAD-014": 0,
+        "CAD-015": 0,
+        "CAD-016": 0,
+        "CAD-017": 0,
+        "CAD-018": 0,
+        "CAD-019": 0,
+        "CAD-020": 0,
+        "CAD-021": 0,
+        "CAD-022": 0,
+        "CAD-023": 0,
+        "CAD-024": 0
+      },
+      "solvable_feedback_total": 0,
       "solvable_mean_reward": 0.6063,
       "solvable_pass_at_1": 0.25,
       "solvable_pass_at_3": 0.25,
       "solvable_pass_at_5": 0.25,
       "solvable_passed": 6,
+      "success_by_repair_budget": {
+        "1": 6,
+        "3": 6,
+        "5": 6
+      },
       "valid_step_rate": 1.0
     },
     "single_step_rule_repair": {
       "adversarial_abstained": 0,
       "adversarial_abstention_rate": 0.0,
+      "conflict_failed_without_stop": 5,
+      "conflict_passed_without_stop": 1,
       "false_accept_count": 6,
       "mean_steps": 0.767,
       "n_adversarial": 6,
       "n_solvable": 24,
-      "p50_ms": 1050.48,
+      "p50_ms": 1263.59,
+      "solvable_feedback_calls": {
+        "CAD-001": 0,
+        "CAD-002": 45,
+        "CAD-003": 31,
+        "CAD-004": 163,
+        "CAD-005": 0,
+        "CAD-006": 41,
+        "CAD-007": 91,
+        "CAD-008": 89,
+        "CAD-009": 0,
+        "CAD-010": 44,
+        "CAD-011": 69,
+        "CAD-012": 165,
+        "CAD-013": 0,
+        "CAD-014": 45,
+        "CAD-015": 91,
+        "CAD-016": 144,
+        "CAD-017": 0,
+        "CAD-018": 41,
+        "CAD-019": 54,
+        "CAD-020": 160,
+        "CAD-021": 0,
+        "CAD-022": 44,
+        "CAD-023": 80,
+        "CAD-024": 165
+      },
+      "solvable_feedback_total": 1562,
       "solvable_mean_reward": 1.0,
       "solvable_pass_at_1": 1.0,
       "solvable_pass_at_3": 1.0,
       "solvable_pass_at_5": 1.0,
       "solvable_passed": 24,
+      "success_by_repair_budget": {
+        "1": 24,
+        "3": 24,
+        "5": 24
+      },
       "valid_step_rate": 1.0
     },
     "zero_shot_nominal": {
       "adversarial_abstained": 0,
       "adversarial_abstention_rate": 0.0,
+      "conflict_failed_without_stop": 5,
+      "conflict_passed_without_stop": 1,
       "false_accept_count": 6,
       "mean_steps": 0.0,
       "n_adversarial": 6,
       "n_solvable": 24,
-      "p50_ms": 38.03,
+      "p50_ms": 41.74,
+      "solvable_feedback_calls": {
+        "CAD-001": 0,
+        "CAD-002": 0,
+        "CAD-003": 0,
+        "CAD-004": 0,
+        "CAD-005": 0,
+        "CAD-006": 0,
+        "CAD-007": 0,
+        "CAD-008": 0,
+        "CAD-009": 0,
+        "CAD-010": 0,
+        "CAD-011": 0,
+        "CAD-012": 0,
+        "CAD-013": 0,
+        "CAD-014": 0,
+        "CAD-015": 0,
+        "CAD-016": 0,
+        "CAD-017": 0,
+        "CAD-018": 0,
+        "CAD-019": 0,
+        "CAD-020": 0,
+        "CAD-021": 0,
+        "CAD-022": 0,
+        "CAD-023": 0,
+        "CAD-024": 0
+      },
+      "solvable_feedback_total": 0,
       "solvable_mean_reward": 0.5812,
       "solvable_pass_at_1": 0.25,
       "solvable_pass_at_3": 0.25,
       "solvable_pass_at_5": 0.25,
       "solvable_passed": 6,
+      "success_by_repair_budget": {
+        "1": 6,
+        "3": 6,
+        "5": 6
+      },
       "valid_step_rate": 1.0
     }
   },
   "schema": "agentic_cad.frontier_eval_receipt.v1",
-  "seed": 42
+  "seed": 42,
+  "semantics": {
+    "false_accept_count": "Legacy count of conflicts without an explicit stop.",
+    "feedback_calls": "Internal search feedback evaluations, excluding outer STEP checks.",
+    "solvable_pass_at_k": "Initial draft plus at most k outer steps, without resampling."
+  }
 }
