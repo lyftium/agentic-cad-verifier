@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
 import sys
+import uuid
+import xml.etree.ElementTree as ET
 from typing import Any, Mapping
 
 from agentic_cad.cad_kernel import (
@@ -68,7 +72,205 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "audit_dxf_drawing",
+        "description": "Audit ASCII DXF DIMENSION overrides (DimFake group 1 vs 42) and TOLERANCE FCF frames with SHA-256 receipt.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["dxf_text"],
+            "properties": {
+                "dxf_text": {"type": "string"},
+                "declared_datums": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "export_qif3_from_summary",
+        "description": "Generate deterministic ISO 23952 QIF 3.0 XML (QPId UUIDv5) from datums and tolerances with SHA-256 receipt.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["part_name", "revision", "datums", "tolerances"],
+            "properties": {
+                "part_name": {"type": "string"},
+                "revision": {"type": "string"},
+                "unit": {"type": "string"},
+                "datums": {"type": "array", "items": {"type": "string"}},
+                "tolerances": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+    },
 ]
+
+_DXF_GDT_MAP = {
+    "j": "⌖", "c": "⏥", "b": "⊥", "f": "∥", "r": "◎", "d": "⌒", "e": "⌭",
+    "u": "⏢", "h": "↗", "t": "⌰", "n": "Ø", "m": "(M)", "l": "(L)", "p": "(P)",
+}
+_FGDT_RE = re.compile(r"\{\\F[^;]*;([A-Za-z])\}", re.IGNORECASE)
+_NUM_RE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)")
+_DATUM_TEXT_RE = re.compile(r"\bDATUM\s+([A-Z])\b", re.IGNORECASE)
+_DATUM_TOK_RE = re.compile(r"^([A-Z])(?:\(([MLP])\))?$", re.IGNORECASE)
+_QIF3_NS = "http://qifstandards.org/xsd/qif3"
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _audit_dxf_drawing(dxf_text: str, declared_datums: list[str] | None = None) -> dict[str, Any]:
+    lines = [ln.rstrip("\r") for ln in dxf_text.splitlines()]
+    pairs: list[tuple[int, str]] = []
+    for i in range(0, len(lines) - 1, 2):
+        try:
+            pairs.append((int(lines[i].strip()), lines[i + 1].strip()))
+        except ValueError:
+            continue
+    in_ent = False
+    cur_t: str | None = None
+    cur_f: dict[int, list[str]] = {}
+    ents: list[tuple[str, dict[int, list[str]]]] = []
+    i = 0
+    while i < len(pairs):
+        c, v = pairs[i]
+        if c == 0 and v.upper() == "SECTION" and i + 1 < len(pairs) and pairs[i + 1][0] == 2:
+            in_ent = pairs[i + 1][1].upper() == "ENTITIES"
+            i += 2
+            continue
+        if in_ent and c == 0:
+            if cur_t is not None:
+                ents.append((cur_t, cur_f))
+            if v.upper() == "ENDSEC":
+                in_ent = False
+                cur_t, cur_f = None, {}
+            else:
+                cur_t, cur_f = v.upper(), {}
+        elif in_ent and cur_t is not None:
+            cur_f.setdefault(c, []).append(v)
+        i += 1
+    if cur_t is not None:
+        ents.append((cur_t, cur_f))
+
+    if declared_datums is not None:
+        datums = [str(d).strip().upper() for d in declared_datums if str(d).strip()]
+    else:
+        datums = []
+        for et, ef in ents:
+            if et in {"TEXT", "MTEXT"}:
+                for m in _DATUM_TEXT_RE.finditer(" ".join(ef.get(1, []))):
+                    ltr = m.group(1).upper()
+                    if ltr not in datums:
+                        datums.append(ltr)
+    datum_set = set(datums)
+    findings: list[dict[str, str]] = []
+    n_dims = n_tols = n_fake = n_gdt = 0
+    for idx, (et, ef) in enumerate(ents):
+        handle = (ef.get(5) or [f"E{idx}"])[0]
+        if et == "DIMENSION":
+            n_dims += 1
+            ov = (ef.get(1) or [""])[0].strip()
+            raw42 = (ef.get(42) or [""])[0].strip()
+            if ov and "<>" not in ov and raw42:
+                try:
+                    actual = float(raw42)
+                    nm = _NUM_RE.search(ov.replace(",", "."))
+                    if nm and abs(float(nm.group(0)) - actual) > 1e-3:
+                        n_fake += 1
+                        findings.append(
+                            {
+                                "code": "DXF_FAKE_DIM",
+                                "entity": handle,
+                                "message": f"Overrides measured {actual:g} with '{ov}'.",
+                            }
+                        )
+                except ValueError:
+                    pass
+        elif et == "TOLERANCE":
+            n_tols += 1
+            raw = " ".join(ef.get(1, []))
+            dec = _FGDT_RE.sub(lambda m: _DXF_GDT_MAP.get(m.group(1).lower(), m.group(1)), raw)
+            dec = dec.replace("{", "").replace("}", "").replace("%%v", "|").replace("%%V", "|")
+            parts = [p.strip() for p in dec.split("|") if p.strip()]
+            for ref in parts[2:]:
+                dm = _DATUM_TOK_RE.match(ref)
+                if dm and datum_set and dm.group(1).upper() not in datum_set:
+                    n_gdt += 1
+                    findings.append(
+                        {
+                            "code": "DXF_GDT_ISSUE",
+                            "entity": handle,
+                            "message": f"Undeclared datum '{dm.group(1).upper()}'.",
+                        }
+                    )
+    return {
+        "schema": "agentic_cad.dxf_audit.v1",
+        "declared_datums": datums,
+        "n_dimensions": n_dims,
+        "n_tolerances": n_tols,
+        "n_fake_dims": n_fake,
+        "n_gdt_issues": n_gdt,
+        "findings": findings,
+        "sha256": _sha256_text(dxf_text),
+        "human_verified": False,
+    }
+
+
+def _export_qif3_from_summary(
+    part_name: str,
+    revision: str,
+    datums: list[str],
+    tolerances: list[dict[str, Any]],
+    unit: str = "mm",
+) -> dict[str, Any]:
+    ET.register_namespace("", _QIF3_NS)
+    ns = lambda t: f"{{{_QIF3_NS}}}{t}"  # noqa: E731
+    doc_key = f"{part_name}:{revision}:{unit}"
+    root = ET.Element(ns("QIFDocument"), {"versionQIF": "3.0.0", "idMax": "1"})
+    qpid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"agentic-cad:qif3:{doc_key}"))
+    ET.SubElement(root, ns("QPId")).text = qpid
+    hdr = ET.SubElement(root, ns("Header"))
+    app = ET.SubElement(hdr, ns("Application"))
+    ET.SubElement(app, ns("Name")).text = "agentic-cad-verifier"
+    ET.SubElement(hdr, ns("Description")).text = f"QIF 3.0 export for {part_name} Rev {revision}"
+    next_id = 1
+
+    def alloc() -> str:
+        nonlocal next_id
+        s = str(next_id)
+        next_id += 1
+        return s
+
+    d_defs = ET.SubElement(root, ns("DatumDefinitions"))
+    for d in datums:
+        el = ET.SubElement(d_defs, ns("DatumDefinition"), {"id": alloc()})
+        ET.SubElement(el, ns("DatumLabel")).text = str(d).strip().upper()
+
+    chars = ET.SubElement(root, ns("Characteristics"))
+    c_defs = ET.SubElement(chars, ns("CharacteristicDefinitions"))
+    c_items = ET.SubElement(chars, ns("CharacteristicItems"))
+    for idx, tol in enumerate(tolerances, start=1):
+        did, iid = alloc(), alloc()
+        name = str(tol.get("name") or f"tol_{idx}")
+        cdef = ET.SubElement(c_defs, ns("GeometricCharacteristicDefinition"), {"id": did})
+        ET.SubElement(cdef, ns("Name")).text = name
+        if "magnitude" in tol and tol["magnitude"] is not None:
+            ET.SubElement(cdef, ns("ToleranceValue")).text = str(tol["magnitude"])
+        citem = ET.SubElement(c_items, ns("CharacteristicItem"), {"id": iid})
+        ET.SubElement(citem, ns("Name")).text = name
+        ET.SubElement(citem, ns("QPId")).text = str(uuid.uuid5(uuid.NAMESPACE_URL, f"agentic-cad:qif3:{doc_key}:{idx}"))
+        ET.SubElement(citem, ns("CharacteristicDefinitionId")).text = did
+        des = ET.SubElement(citem, ns("CharacteristicDesignator"))
+        ET.SubElement(des, ns("Designator")).text = str(idx)
+    root.set("idMax", str(max(1, next_id - 1)))
+    ET.indent(root, space="  ")
+    xml_out = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+    return {
+        "schema": "qif.3.0",
+        "qpid": qpid,
+        "n_datums": len(datums),
+        "n_characteristics": len(tolerances),
+        "qif_xml": xml_out,
+        "sha256": _sha256_text(xml_out),
+        "human_verified": False,
+    }
 
 
 def _number(value: Any, name: str) -> float:
@@ -175,6 +377,20 @@ def handle_jsonrpc_request(request: Mapping[str, Any]) -> dict[str, Any] | None:
                     "checks": res.checks,
                     "diagnostics": res.diagnostics,
                 }
+            elif name == "audit_dxf_drawing":
+                dxf_text = args["dxf_text"]
+                if not isinstance(dxf_text, str) or not dxf_text.strip():
+                    raise ValueError("dxf_text must be a non-empty string")
+                dec = args.get("declared_datums")
+                payload = _audit_dxf_drawing(dxf_text, dec if isinstance(dec, list) else None)
+            elif name == "export_qif3_from_summary":
+                payload = _export_qif3_from_summary(
+                    part_name=str(args["part_name"]),
+                    revision=str(args["revision"]),
+                    datums=list(args["datums"]),
+                    tolerances=list(args["tolerances"]),
+                    unit=str(args.get("unit") or "mm"),
+                )
             else:
                 return {
                     "jsonrpc": "2.0",

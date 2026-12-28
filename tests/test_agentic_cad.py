@@ -124,7 +124,63 @@ def test_mcp_server_initialize_list_and_tool_calls() -> None:
 
     listed = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = {t["name"] for t in listed["result"]["tools"]}
-    assert names == {"list_part_families", "generate_part_step", "verify_step_candidate"}
+    assert names == {
+        "list_part_families",
+        "generate_part_step",
+        "verify_step_candidate",
+        "audit_dxf_drawing",
+        "export_qif3_from_summary",
+    }
+
+
+def test_mcp_audit_dxf_and_export_qif3() -> None:
+    dxf_sample = "\n".join(
+        [
+            "0", "SECTION", "2", "ENTITIES",
+            "0", "TEXT", "5", "T1", "1", "DATUM A",
+            "0", "DIMENSION", "5", "D1", "42", "20.0", "1", "19.5",
+            "0", "TOLERANCE", "5", "F1", "1", r"{\Fgdt;j}%%v{\Fgdt;n}0.2%%vA%%vD",
+            "0", "ENDSEC", "0", "EOF",
+        ]
+    )
+    r1 = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {"name": "audit_dxf_drawing", "arguments": {"dxf_text": dxf_sample}},
+        }
+    )
+    assert r1 is not None and r1["result"]["isError"] is False
+    p1 = json.loads(r1["result"]["content"][0]["text"])
+    assert p1["n_fake_dims"] == 1
+    assert p1["n_gdt_issues"] == 1
+    assert p1["human_verified"] is False
+    assert len(p1["sha256"]) == 64
+
+    r2 = handle_jsonrpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "export_qif3_from_summary",
+                "arguments": {
+                    "part_name": "RIB-01",
+                    "revision": "B",
+                    "datums": ["A", "B"],
+                    "tolerances": [{"name": "Hole Pos", "magnitude": 0.2}],
+                },
+            },
+        }
+    )
+    assert r2 is not None and r2["result"]["isError"] is False
+    p2 = json.loads(r2["result"]["content"][0]["text"])
+    assert p2["schema"] == "qif.3.0"
+    assert p2["n_datums"] == 2
+    assert p2["n_characteristics"] == 1
+    assert 'versionQIF="3.0.0"' in p2["qif_xml"]
+    assert len(p2["sha256"]) == 64
 
     spec_dict = {
         "part_id": "PART-MCP-01",
