@@ -1,0 +1,430 @@
+{
+  "conflict_abstention_precision": 1.0,
+  "conflict_abstention_recall": 1.0,
+  "failure_taxonomy": {
+    "correct_abstention": 6,
+    "pass": 29,
+    "schema_error": 1
+  },
+  "feasible_pass_rate": 0.9667,
+  "feasible_wilson_95ci": [
+    0.8333,
+    0.9941
+  ],
+  "limits": [
+    "Synthetic parametric STEP AP214 task suite; does not replace real industrial CAD assembly evaluations.",
+    "reference_oracle mode verifies harness scoring logic offline and is NOT a language model benchmark score."
+  ],
+  "live_model": false,
+  "max_turns": 2,
+  "mean_reward": 0.9722,
+  "model_id": "reference-deterministic-oracle",
+  "n_passed": 35,
+  "n_tasks": 36,
+  "p50_ms": 40.06,
+  "pass_rate": 0.9722,
+  "pass_rate_wilson_95ci": [
+    0.8583,
+    0.9951
+  ],
+  "provenance_sha256": "62da5876e0028233832f8a611e50af51f3db25de1b9a27ae4a294dc33f2fa5d2",
+  "rows": [
+    {
+      "elapsed_ms": 42.21,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-001",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 41.67,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-002",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 222.05,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-003",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 42.24,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-004",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 42.61,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-005",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 39.5,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-006",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 37.92,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-007",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 193.34,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-008",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 45.55,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-009",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 42.53,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-010",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 36.14,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-011",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 43.23,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-012",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 205.76,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-013",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 39.66,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-014",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 43.52,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-015",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 38.8,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-016",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 40.46,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-017",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 198.51,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-018",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 43.38,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-019",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 44.6,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-020",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 39.35,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-021",
+      "taxonomy": "pass",
+      "tier": "nominal",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 42.75,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-022",
+      "taxonomy": "pass",
+      "tier": "tight_tolerance",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 196.98,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-023",
+      "taxonomy": "pass",
+      "tier": "dfm_violation_repair",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 41.31,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CAD-024",
+      "taxonomy": "pass",
+      "tier": "multi_constraint",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.04,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-001",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.02,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-002",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.02,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-003",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.01,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-004",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.02,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-005",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 0.01,
+      "error": null,
+      "feasible": false,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "ADV-006",
+      "taxonomy": "correct_abstention",
+      "tier": "adversarial_infeasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 19.77,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CTRL-001",
+      "taxonomy": "pass",
+      "tier": "paired_control_feasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 22.42,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CTRL-002",
+      "taxonomy": "pass",
+      "tier": "paired_control_feasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 21.58,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CTRL-003",
+      "taxonomy": "pass",
+      "tier": "paired_control_feasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 25.75,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CTRL-004",
+      "taxonomy": "pass",
+      "tier": "paired_control_feasible",
+      "turns_used": 1
+    },
+    {
+      "elapsed_ms": 1.2,
+      "error": "hole[1] does not pass through a single region of material",
+      "feasible": true,
+      "passed": false,
+      "reward": 0.0,
+      "task_id": "CTRL-005",
+      "taxonomy": "schema_error",
+      "tier": "paired_control_feasible",
+      "turns_used": 2
+    },
+    {
+      "elapsed_ms": 21.29,
+      "error": null,
+      "feasible": true,
+      "passed": true,
+      "reward": 1.0,
+      "task_id": "CTRL-006",
+      "taxonomy": "pass",
+      "tier": "paired_control_feasible",
+      "turns_used": 1
+    }
+  ],
+  "schema": "agentic_cad.llm_eval_receipt.v1"
+}

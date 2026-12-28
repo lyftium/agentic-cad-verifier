@@ -62,7 +62,9 @@ Evaluating or training agentic CAD models requires deterministic, machine-checka
 1. **Parametric CAD kernel & STEP AP214 output (`src/agentic_cad/cad_kernel.py`, `src/agentic_cad/mesh.py`, `src/agentic_cad/step_ap214.py`):** 5 synthetic mechanical part families (`flanged_plate`, `l_bracket`, `stepped_shaft`, `clevis_lug`, `ribbed_housing`). The pure-stdlib exporter writes a closed, oriented manifold solid in millimetres, including through-holes. Curved surfaces are approximated by 32-segment facets. Optional generated `build123d` (OpenCASCADE) scripts construct the same families with exact curved geometry.
 2. **Deterministic verifier & RLVR reward (`src/agentic_cad/verifier.py`):** reads the STEP boundary representation, checks that the solid is closed and consistently oriented, and computes its volume and bounding box from the faces. It detects holes geometrically and estimates wall thickness with inward rays. Candidates are scored on 5 binary checks (`schema_valid`, `bbox_match`, `volume_match`, `hole_match`, `dfm_clearance_ok`), aggregated into a `[0.0, 1.0]` reward with structured diagnostics. Comments in the STEP file do not affect these measurements.
 3. **24-task repair benchmark (`src/agentic_cad/eval_suite.py`, `src/agentic_cad/repair.py`):** deterministic 4-tier suite (`nominal`, `tight_tolerance`, `dfm_violation_repair`, `multi_constraint`). A bounded numerical search changes dimensions and adds, removes, or moves holes. `search_repair_with_trace` records a persistent JSON-serializable `RepairTrace` of every `accepted`, `reverted`, and `invalid` trial for auditability. The search receives only a scalar loss and a pass/fail signal, not the target specification. Each repair allows up to 180 trial evaluations. Trials use properties of the generated mesh; each reported iteration is verified again from its exported STEP file. A search can stop without finding a solution.
-4. **Stdio MCP server (`src/agentic_cad/mcp_server.py`):** zero-dependency JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing `list_part_families`, `generate_part_step`, and `verify_step_candidate`.
+4. **Stdio MCP server (`src/agentic_cad/mcp_server.py`):** zero-dependency JSON-RPC 2.0 Model Context Protocol (`2024-11-05`) server exposing **5 tools**: `list_part_families`, `generate_part_step`, `verify_step_candidate`, `audit_dxf_drawing` (ASCII DXF `DimFake` group `1` vs `42` overrides and `TOLERANCE` FCF datum checks with SHA-256 receipt), and `export_qif3_from_summary` (deterministic ISO 23952 QIF 3.0 XML with QPId UUIDv5 and SHA-256 receipt).
+5. **SFT / RLVR / GRPO trajectory compiler (`src/agentic_cad/trajectory_export.py`):** compiles the 36-task suite (24 solvable + 6 adversarial infeasible + 6 paired-control feasible) across 4 deterministic policies into **144 multi-turn JSONL trajectories** with zero-mean GRPO group-relative advantages, hash-grouped train/val/test isolation, and a SHA-256 dataset manifest.
+6. **Provider-agnostic LLM evaluation harness (`src/agentic_cad/llm_eval_harness.py`):** scores multi-turn `REPAIR` / `ABSTAIN` responses from any OpenAI-compatible `/v1/chat/completions` endpoint (vLLM, Ollama, API) or offline `reference_oracle` with `pass@1`, Wilson 95% confidence intervals, abstention precision/recall, strict failure taxonomy, and SHA-256 provenance.
 
 ## Measured benchmark results (`results/eval_receipt.json`)
 
@@ -94,6 +96,50 @@ In the original 30 tasks, only the six conflicts carried a nonempty constraints 
 Each repair strategy starts with six correct parts. Each of the other 18 needs one outer repair step, which invokes 31 to 165 internal feedback evaluations. The count excludes the outer STEP verifier. Legacy JSON keys named `pass_at_k` measure success on the initial draft or within k outer updates. The original `false_accept_count` includes every failure to stop, even when geometry fails. Use the two separate outcome counts above for interpretation.
 
 [Inspect the per-task costs, inputs and failure reasons](results/frontier_cad_agent_eval.json). Reproduce with `PYTHONPATH=src python -m agentic_cad.frontier_eval --out receipt.json`. The verifier scores STEP geometry and explicit constraints separately. All four strategies run locally without language model calls.
+
+## SFT / RLVR / GRPO trajectory export (`results/cad_rlvr_trajectories_receipt.json`)
+
+Compiles all **36 tasks** (24 solvable + 6 adversarial infeasible + 6 paired-control feasible) × **4 deterministic policies** = **144 multi-turn JSONL trajectories** (`dataset_sha256: c1ec8a61...`):
+
+- **Zero-leakage grouped splits:** `train: 92`, `val: 24`, `test: 28` (`split_group_overlap_count: 0`, `zero_leakage: true`) — paired conflict/control tasks always share the same split.
+- **GRPO advantages:** zero-mean group-relative advantages per task (`max_abs_grpo_group_sum: 1e-06`).
+- **Preferred SFT traces:** `35 / 36` tasks (`CTRL-005` excluded — see real geometry finding below).
+- **Mean unified RLVR reward (`[-0.5, 1.0]`) by policy:**
+
+| Policy | Mean RLVR reward |
+|---|---:|
+| `closed_loop_mcp_agent_k5` | `0.9837` |
+| `single_step_rule_repair` | `0.7694` |
+| `random_search_k3` | `0.4351` |
+| `zero_shot_nominal` | `0.4226` |
+
+Inspect the 12-row preview in [`results/cad_rlvr_trajectories_sample.jsonl`](results/cad_rlvr_trajectories_sample.jsonl). Reproduce with:
+
+```bash
+PYTHONPATH=src python -m agentic_cad.trajectory_export --out-dir results --sample-limit 12
+```
+
+## Multi-turn LLM evaluation harness (`results/llm_eval_harness_receipt.json`)
+
+Run any OpenAI-compatible model endpoint (vLLM, Ollama, or API) directly against the 36-task suite, outputting `pass@1`, Wilson 95% CIs, abstention precision/recall, strict failure taxonomy, and SHA-256 provenance:
+
+```bash
+# Offline harness verification (NOT an LLM benchmark score)
+PYTHONPATH=src python -m agentic_cad.llm_eval_harness --mode reference_oracle --out results/llm_eval_harness_receipt.json
+
+# Live local model (e.g., Ollama / vLLM serving an OpenAI-compatible API)
+PYTHONPATH=src python -m agentic_cad.llm_eval_harness \
+  --mode openai_compat \
+  --endpoint http://127.0.0.1:11434/v1 \
+  --model qwen2.5:7b-instruct \
+  --out results/llm_eval_qwen25_7b.json
+```
+
+**Offline receipt (`live_model: false`, `provenance_sha256: 62da5876...`):** the deterministic `reference-deterministic-oracle` checks the scoring pipeline end-to-end and scores **`35 / 36` (`97.22%`, Wilson 95% CI `[0.8583, 0.9951]`)**, `conflict_abstention_recall: 1.0`, `conflict_abstention_precision: 1.0`, `p50_ms: 40.06`.
+
+**Upstream geometry bug surfaced by the harness (`CTRL-005`):** paired control `CTRL-005` (`clevis_lug`, `60×18×16 mm`, holes at `x=12` and `x=32`) is rejected by `PartSpec.validate()` / `export_step_ap214` with `hole[1] does not pass through a single region of material` (classified as `schema_error`). Both `closed_loop_mcp_agent_k5` and `reference_oracle` catch it consistently rather than silently passing invalid geometry.
+
+No live language model evaluation receipt is committed in this repository yet (`live_model: false`).
 
 ## Scope & limitations
 

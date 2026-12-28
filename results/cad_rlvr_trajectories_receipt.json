@@ -1,0 +1,37 @@
+{
+  "dataset_sha256": "c1ec8a6181f974fb48bae3681ce358c3b8bdd5fbef60aaa17ec3b31bd76715d0",
+  "limits": [
+    "Synthetic parametric STEP AP214 tasks with deterministic policy rollouts (no proprietary CAD or LLM rollouts).",
+    "Group-relative advantages are computed across 4 distinct deterministic policies per task; on-policy GRPO requires live model sampling."
+  ],
+  "max_abs_grpo_group_sum": 1e-06,
+  "mean_reward_by_policy": {
+    "closed_loop_mcp_agent_k5": 0.9837,
+    "random_search_k3": 0.4351,
+    "single_step_rule_repair": 0.7694,
+    "zero_shot_nominal": 0.4226
+  },
+  "n_adversarial_infeasible": 6,
+  "n_paired_controls": 6,
+  "n_policies": 4,
+  "n_sft_preferred": 35,
+  "n_solvable": 24,
+  "n_tasks": 36,
+  "n_trajectories": 144,
+  "outcome_counts": {
+    "conflict_failed_without_stop": 15,
+    "conflict_passed_without_stop": 3,
+    "correct_abstention": 6,
+    "incomplete_geometry": 40,
+    "verified_pass": 80
+  },
+  "schema": "agentic_cad.cad_rlvr_trajectories_receipt.v1",
+  "seed": 42,
+  "split_counts": {
+    "test": 28,
+    "train": 92,
+    "val": 24
+  },
+  "split_group_overlap_count": 0,
+  "zero_leakage": true
+}
