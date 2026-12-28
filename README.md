@@ -1,5 +1,9 @@
 # agentic-cad-verifier
 
+I test when a CAD assistant should stop. Both repair strategies fix all 24 solvable parts in my synthetic suite. The harder question is what happens when two requirements conflict.
+
+[Inspect a 1.2 mm plate](https://lyftium.github.io/case-cad-repair.html#evaluation) · [Check the paired controls](#checking-the-decision-to-stop) · [Read the full results](results/frontier_cad_agent_eval.json)
+
 ## Try it in 30 seconds
 
 ```bash
@@ -74,18 +78,22 @@ Zero-shot failure taxonomy across the 24 synthetic tasks: `bbox_match` (13), `ho
 
 Previous versions of this benchmark reported results from a repair function that copied target values, and the exported STEP shells were empty. Those earlier results are superseded by the measurements above.
 
-## Frontier CAD agent & adversarial abstention (`results/frontier_cad_agent_eval.json`)
+## Checking the decision to stop
 
-Extended 30-task evaluation pairing the **24 solvable STEP AP214 tasks** with **6 adversarial infeasible specs** (locked envelope/wall conflicts, impossible edge clearances, overlapping holes) to measure both repair pass rate and false-accept rate when a specification cannot be satisfied:
+One request locks the plate thickness at 1.2 mm and requires a minimum of 2 mm. A sensible checker must flag the conflict. A diagnostic control keeps both rules and changes the locked value to 4 mm. Now the checker should let the design proceed.
 
-| Policy | Solvable pass@1 | pass@3 | pass@5 | Mean reward | Adversarial abstained | False accepts | Mean steps | p50 ms |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `zero_shot_nominal` | 25.0% (6/24) | 25.0% | 25.0% | 0.5812 | 0 / 6 (0.0%) | 6 | 0.00 | 38.03 |
-| `random_search_k3` | 25.0% (6/24) | 25.0% | 25.0% | 0.6063 | 0 / 6 (0.0%) | 6 | 2.30 | 85.88 |
-| `single_step_rule_repair` | 100.0% (24/24) | 100.0% | 100.0% | 1.0000 | 0 / 6 (0.0%) | 6 | 0.77 | 1,050.48 |
-| `closed_loop_mcp_agent_k5` | **100.0% (24/24)** | **100.0%** | **100.0%** | **1.0000** | **6 / 6 (100.0%)** | **0** | **0.60** | 1,032.08 |
+In the original 30 tasks, only the six conflicts carried a nonempty constraints dictionary. Testing for that dictionary alone could separate all 30 labels. I added six controls with the same constraints and modified geometries. On these twelve matched inputs the shortcut gets **6/12** and the feasibility function gets **12/12**. These are targeted regression tests for known rules. They do not establish general CAD expertise.
 
-Reproduce with `PYTHONPATH=src python -m agentic_cad.frontier_eval --out results/frontier_cad_agent_eval.json`. Policies are deterministic local search baselines, not frontier LLM API calls.
+| Deterministic policy | Solved | Stopped on conflict | Conflict passed geometry without stopping | Failed without stopping | Internal feedback calls on solvable tasks |
+|---|---:|---:|---:|---:|---:|
+| Initial draft | 6/24 | 0/6 | 1 | 5 | 0 |
+| Random search | 6/24 | 0/6 | 1 | 5 | 0 |
+| Rule repair | 24/24 | 0/6 | 1 | 5 | 1,562 |
+| Check constraints before repair | 24/24 | 6/6 | 0 | 0 | 1,562 |
+
+Each repair strategy starts with six correct parts. Each of the other 18 needs one outer repair step, which invokes 31 to 165 internal feedback evaluations. The count excludes the outer STEP verifier. Legacy JSON keys named `pass_at_k` measure success on the initial draft or within k outer updates. The original `false_accept_count` includes every failure to stop, even when geometry fails. Use the two separate outcome counts above for interpretation.
+
+[Inspect the per-task costs, inputs and failure reasons](results/frontier_cad_agent_eval.json). Reproduce with `PYTHONPATH=src python -m agentic_cad.frontier_eval --out receipt.json`. The verifier scores STEP geometry and explicit constraints separately. All four strategies run locally without language model calls.
 
 ## Scope & limitations
 
