@@ -139,7 +139,23 @@ PYTHONPATH=src python -m agentic_cad.llm_eval_harness \
 
 **Upstream geometry bug surfaced by the harness (`CTRL-005`):** paired control `CTRL-005` (`clevis_lug`, `60×18×16 mm`, holes at `x=12` and `x=32`) is rejected by `PartSpec.validate()` / `export_step_ap214` with `hole[1] does not pass through a single region of material` (classified as `schema_error`). Both `closed_loop_mcp_agent_k5` and `reference_oracle` catch it consistently rather than silently passing invalid geometry.
 
-No live language model evaluation receipt is committed in this repository yet (`live_model: false`).
+### Live 4-model open-weight evaluation on Tesla T4 (`results/llm_multi_model_t4_receipt.json`)
+
+Measured via [`scripts/kaggle_llm_eval_t4.py`](scripts/kaggle_llm_eval_t4.py) on Kaggle **Tesla T4** (`schema: agentic_cad.llm_multi_model_t4_receipt.v1`, `errors: []`, greedy decoding `temperature=0.0`, `max_turns=2`, `max_new_tokens=384`) against all 36 synthetic STEP AP214 tasks (`24` solvable + `6` adversarial infeasible + `6` paired controls):
+
+| Model | Quant | Turn-1 `pass@1` | Turn-2 `pass@2` (Wilson 95% CI) | Solvable `/24` | Controls `/6` | Abstention `/6` (Prec) | Mean Reward | `tok/s` (p50 ms) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `Qwen/Qwen2.5-1.5B-Instruct` | `fp16` | `23/36` (`63.9%`) | `26/36` (`72.2%`, `[0.5601, 0.8415]`) | `23/24` | `3/6` | `0/6` (`0.0%`) | `0.6972` | `18.81` (`13,095.5`) |
+| `Qwen/Qwen2.5-3B-Instruct` | `fp16` | `21/36` (`58.3%`) | `25/36` (`69.4%`, `[0.5314, 0.8200]`) | `20/24` | `5/6` | `0/6` (`0.0%`) | `0.6556` | `14.99` (`12,888.9`) |
+| **`Qwen/Qwen2.5-7B-Instruct`** | `nf4_4bit` | `3/36` (`8.3%`) | **`29/36` (`80.6%`, `[0.6497, 0.9025]`)** | `20/24` | `3/6` | **`6/6` (`100.0%`)** | **`0.9167`** | `12.48` (`24,312.5`) |
+| `Qwen/Qwen2.5-Coder-7B-Instruct` | `nf4_4bit` | `10/36` (`27.8%`) | `23/36` (`63.9%`, `[0.4758, 0.7752]`) | `12/24` | `5/6` | `6/6` (`37.5%`) | `0.6000` | `12.20` (`12,065.1`) |
+
+Key empirical findings:
+- **Small models never abstain on impossible locked constraints:** `1.5B` (`5/6` `false_accept_on_conflict`) and `3B` (`6/6` `false_accept_on_conflict`) both score `0/6` abstention even after verifier feedback.
+- **7B scale unlocks abstention, but calibration differs sharply by tuning:** Both 7B models reach `6/6` abstention recall, yet `Qwen2.5-Coder-7B-Instruct` heavily over-refuses feasible parts (`23` turn-1 -> `10` turn-2 `false_refusal_on_feasible`, `37.5%` precision), whereas `Qwen2.5-7B-Instruct` achieves `100.0%` abstention precision (`0` false refusals).
+- **Deterministic STEP AP214 verifier feedback drives a `+72.2 pp` jump:** `Qwen2.5-7B-Instruct` drops from `21` turn-1 `geometry_violation` + `6` `false_accept_on_conflict` (`3/36`, `8.3%`) to `29/36` (`80.6%`, `0.9167` mean reward) on turn 2 once fed exact verifier diagnostics.
+
+*Scope limits:* Synthetic 36-task STEP AP214 suite (not industrial CAD assemblies); greedy decoding (`temperature=0.0`); 7B models quantized to 4-bit NF4 to fit 16 GB T4 VRAM; `CTRL-005` carries the upstream `clevis_lug` hole-validation constraint documented above.
 
 ## Scope & limitations
 
