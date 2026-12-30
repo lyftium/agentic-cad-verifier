@@ -159,6 +159,19 @@ Key empirical findings:
 
 - **7B QLoRA post-training follow-up (`lora-finetune-recipe`):** a 4-bit NF4 QLoRA adapter on `Qwen2.5-7B-Instruct` trained on `240` disjoint synthetic examples (`eval_overlap_count: 0`) lifts the same unseen 36-task suite from **`3/36` (`8.33%`) -> `35/36` (`97.22%`) turn-1 `pass@1`** (`McNemar p < 1e-9`) and **`29/36` (`80.56%`) -> `35/36` (`97.22%`) turn-2 `pass@2`** (`p = 0.03125`; sole failure `CTRL-005`). See [`lora-finetune-recipe/results/cad_qlora_7b_t4_receipt.json`](https://github.com/lyftium/lora-finetune-recipe/blob/main/results/cad_qlora_7b_t4_receipt.json).
 
+### Cross-family & test-time reasoning follow-up (`results/llm_cross_family_reasoning_t4_receipt.json`)
+
+Measured via [`scripts/kaggle_llm_cross_family_t4.py`](scripts/kaggle_llm_cross_family_t4.py) on Kaggle **Tesla T4** (`schema: agentic_cad.llm_cross_family_reasoning_t4.v1`, `errors: []`, greedy decoding `temperature=0.0`, `max_turns=2`) on the exact same 36-task STEP AP214 suite:
+
+| Model | Quant (`max_new`) | Turn-1 `pass@1` (95% CI) | Turn-2 `pass@2` (95% CI) | Solv `/24` | Ctrl `/6` | Abstain `/6` (Prec) | Mean Reward | `tok/s` (p50 ms) | `tok/solved` (`total`) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`microsoft/Phi-3.5-mini-instruct`** | `fp16` (`384`) | `24/36` (`66.7%`, `[0.5033, 0.7979]`) | **`32/36` (`88.9%`, `[0.7469, 0.9559]`)** | `21/24` | `5/6` | **`6/6` (`100.0%`)** | **`0.9111`** | `21.60` (`17,666.6`) | **`519.7`** (`16,629`) |
+| `deepseek-ai/DeepSeek-R1-Distill-Qwen-7B` | `nf4_4bit` (`768`) | `4/36` (`11.1%`, `[0.0441, 0.2531]`) | `6/36` (`16.7%`, `[0.0787, 0.3189]`) | `4/24` | `1/6` | `1/6` (`33.3%`) | `0.1361` | `13.39` (`114,177.8`) | `8,565.5` (`51,393`) |
+
+Key empirical finding (cross-family & inference-budget trade-off):
+- **Compact non-Qwen instruct leads all 6 base models:** `Phi-3.5-mini-instruct` (FP16) reaches **`32/36` (`88.9%`)** with `6/6` abstention at `100.0%` precision (`0` false refusals) and only `519.7` generated tokens per solved part — beating every base Qwen2.5 model (`1.5B`: `72.2%`, `3B`: `69.4%`, `7B`: `80.6%`, `Coder-7B`: `63.9%`).
+- **Unconstrained reasoning exhausts tight token budgets:** `DeepSeek-R1-Distill-Qwen-7B`'s chat template opens `<think>` inside the prompt, so free-form chain-of-thought hits the `768`-token generation cap before emitting closing `</think>` and structured JSON on **`27/36`** tasks (`json_parse_error`, `mean_answer_tokens: 755.6 / 768`, `114.2 s` p50, **`16.5×`** more tokens per solved task than `Phi-3.5`). Under tight local serving budgets, verifier-guided compact instruct (`Phi-3.5`, `88.9%`) and domain 7B QLoRA (`97.2%` turn-1) strongly outperform unconstrained reasoning models.
+
 ## Scope & limitations
 
 - All parts and tasks are synthetic (`PART-001`..`PART-024`); no proprietary drawings or external datasets are used. The 24 tasks form a small fixed set with scripted faults, and the search's candidate hole locations overlap with some of the benchmark locations. These results do not measure performance on unseen designs.
