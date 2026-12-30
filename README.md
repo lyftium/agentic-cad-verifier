@@ -157,6 +157,8 @@ Key empirical findings:
 
 *Scope limits:* Synthetic 36-task STEP AP214 suite (not industrial CAD assemblies); greedy decoding (`temperature=0.0`); 7B models quantized to 4-bit NF4 to fit 16 GB T4 VRAM; `CTRL-005` carries the upstream `clevis_lug` hole-validation constraint documented above.
 
+- **7B QLoRA post-training follow-up (`lora-finetune-recipe`):** a 4-bit NF4 QLoRA adapter on `Qwen2.5-7B-Instruct` trained on `240` disjoint synthetic examples (`eval_overlap_count: 0`) lifts the same unseen 36-task suite from **`3/36` (`8.33%`) -> `35/36` (`97.22%`) turn-1 `pass@1`** (`McNemar p < 1e-9`) and **`29/36` (`80.56%`) -> `35/36` (`97.22%`) turn-2 `pass@2`** (`p = 0.03125`; sole failure `CTRL-005`). See [`lora-finetune-recipe/results/cad_qlora_7b_t4_receipt.json`](https://github.com/lyftium/lora-finetune-recipe/blob/main/results/cad_qlora_7b_t4_receipt.json).
+
 ## Scope & limitations
 
 - All parts and tasks are synthetic (`PART-001`..`PART-024`); no proprietary drawings or external datasets are used. The 24 tasks form a small fixed set with scripted faults, and the search's candidate hole locations overlap with some of the benchmark locations. These results do not measure performance on unseen designs.
