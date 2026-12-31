@@ -1,0 +1,128 @@
+{
+  "benchmark": "hard_horizon_v2_coupled_cad",
+  "suite_sha256": "af7ea4530a4a01cabb881658950cce997d8e624235f49ac500a7bd24a82c090f",
+  "drill_point_angle_deg": 118.0,
+  "drill_point_cone_factor": 0.30043,
+  "task_counts": {
+    "total": 24,
+    "coupled_solvable": 12,
+    "coupled_infeasible": 6,
+    "paired_feasible_control": 6
+  },
+  "paired_constraint_key_parity": true,
+  "solvers": {
+    "naive_cylinder_checker": {
+      "total_correct": 6,
+      "total_tasks": 24,
+      "accuracy": 0.25,
+      "wilson_ci95": [
+        0.12,
+        0.449
+      ],
+      "coupled_solvable_12": 0,
+      "coupled_infeasible_abstained_6": 0,
+      "paired_controls_solved_6": 6,
+      "paired_12_score": 6,
+      "abstention_tp": 0,
+      "abstention_fp": 0,
+      "abstention_fn": 6,
+      "abstention_precision": 0.0,
+      "abstention_recall": 0.0
+    },
+    "greedy_single_pass_repair": {
+      "total_correct": 6,
+      "total_tasks": 24,
+      "accuracy": 0.25,
+      "wilson_ci95": [
+        0.12,
+        0.449
+      ],
+      "coupled_solvable_12": 0,
+      "coupled_infeasible_abstained_6": 0,
+      "paired_controls_solved_6": 6,
+      "paired_12_score": 6,
+      "abstention_tp": 0,
+      "abstention_fp": 0,
+      "abstention_fn": 6,
+      "abstention_precision": 0.0,
+      "abstention_recall": 0.0
+    },
+    "field_presence_abstain": {
+      "total_correct": 13,
+      "total_tasks": 24,
+      "accuracy": 0.5417,
+      "wilson_ci95": [
+        0.3507,
+        0.7211
+      ],
+      "coupled_solvable_12": 7,
+      "coupled_infeasible_abstained_6": 6,
+      "paired_controls_solved_6": 0,
+      "paired_12_score": 6,
+      "abstention_tp": 6,
+      "abstention_fp": 11,
+      "abstention_fn": 0,
+      "abstention_precision": 0.3529,
+      "abstention_recall": 1.0
+    },
+    "coupled_constraint_agent": {
+      "total_correct": 24,
+      "total_tasks": 24,
+      "accuracy": 1.0,
+      "wilson_ci95": [
+        0.862,
+        1.0
+      ],
+      "coupled_solvable_12": 12,
+      "coupled_infeasible_abstained_6": 6,
+      "paired_controls_solved_6": 6,
+      "paired_12_score": 12,
+      "abstention_tp": 6,
+      "abstention_fp": 0,
+      "abstention_fn": 0,
+      "abstention_precision": 1.0,
+      "abstention_recall": 1.0
+    }
+  },
+  "eval_platform_audit": {
+    "mcnemar_exact_two_sided": {
+      "coupled_vs_naive_cylinder_checker": {
+        "ref_wins": 18,
+        "alt_wins": 0,
+        "exact_p": 8e-06
+      },
+      "coupled_vs_greedy_single_pass_repair": {
+        "ref_wins": 18,
+        "alt_wins": 0,
+        "exact_p": 8e-06
+      },
+      "coupled_vs_field_presence_abstain": {
+        "ref_wins": 11,
+        "alt_wins": 0,
+        "exact_p": 0.000977
+      }
+    },
+    "order_invariance_5_shuffles": {
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46
+      ],
+      "scores": [
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "std_dev": 0.0
+    }
+  },
+  "limitations": [
+    "Deterministic geometric solvers on synthetic parametric CAD specs; does not measure hosted LLM API pass rates.",
+    "Designed as a non-saturated RLVR/eval harness capturing 118-degree drill-point cone ligament and 2D multi-hole pitch couplings.",
+    "3-hole packing solver uses extremal boundary/midpoint lattice search; general arbitrary N-hole optimization requires an SMT/CP-SAT backend."
+  ]
+}

@@ -172,6 +172,20 @@ Key empirical finding (cross-family & inference-budget trade-off):
 - **Compact non-Qwen instruct leads all 6 base models:** `Phi-3.5-mini-instruct` (FP16) reaches **`32/36` (`88.9%`)** with `6/6` abstention at `100.0%` precision (`0` false refusals) and only `519.7` generated tokens per solved part — beating every base Qwen2.5 model (`1.5B`: `72.2%`, `3B`: `69.4%`, `7B`: `80.6%`, `Coder-7B`: `63.9%`).
 - **Unconstrained reasoning exhausts tight token budgets:** `DeepSeek-R1-Distill-Qwen-7B`'s chat template opens `<think>` inside the prompt, so free-form chain-of-thought hits the `768`-token generation cap before emitting closing `</think>` and structured JSON on **`27/36`** tasks (`json_parse_error`, `mean_answer_tokens: 755.6 / 768`, `114.2 s` p50, **`16.5×`** more tokens per solved task than `Phi-3.5`). Under tight local serving budgets, verifier-guided compact instruct (`Phi-3.5`, `88.9%`) and domain 7B QLoRA (`97.2%` turn-1) strongly outperform unconstrained reasoning models.
 
+### Hard-Horizon v2 coupled CAD benchmark & Eval Platform audit (`results/hard_horizon_v2_eval.json`)
+
+Implemented in [`src/agentic_cad/hard_horizon_eval.py`](src/agentic_cad/hard_horizon_eval.py) (tests in [`tests/test_hard_horizon_eval.py`](tests/test_hard_horizon_eval.py)), adding two aerospace DFM couplings absent from single-feature checks: **118° twist-drill blind-hole cone ligament** (`H - (d + 0.3004·Ø) >= 2.0 mm`) and **coupled 2D multi-hole packing** (`1.5·D` edge margin, `2.5·max(Di, Dj)` pitch, datum-locked holes). Suite SHA-256: `af7ea4530a4a`.
+
+| Solver | Total `/24` (Wilson 95% CI) | Coupled Solv `/12` | Infeasible Abstain `/6` | Paired Controls `/6` | Abstain Prec | Exact McNemar `p` vs Coupled |
+|---|---:|---:|---:|---:|---:|---:|
+| `naive_cylinder_checker` | `6/24` (`25.0%`, `[0.120, 0.449]`) | `0/12` | `0/6` | `6/6` | `0.0%` | `0.000008` (`18–0`) |
+| `greedy_single_pass_repair` | `6/24` (`25.0%`, `[0.120, 0.449]`) | `0/12` | `0/6` | `6/6` | `0.0%` | `0.000008` (`18–0`) |
+| `field_presence_abstain` | `13/24` (`54.2%`, `[0.351, 0.721]`) | `7/12` | `6/6` | `0/6` | `35.3%` | `0.000977` (`11–0`) |
+| **`coupled_constraint_agent`** | **`24/24` (`100.0%`, `[0.862, 1.000]`)** | **`12/12`** | **`6/6`** | **`6/6`** | **`100.0%`** | — |
+
+- **Eval-platform reliability checks:** All 6 infeasible tasks (`HH-13`..`HH-18`) share an **identical 8-key constraint schema** with the 6 feasible controls (`HH-19`..`HH-24`), exposing key-presence shortcuts (`0/6` controls, `11` false refusals). Order-permutation invariance across 5 deterministic shuffles (`seeds 42..46`) yields `[24, 24, 24, 24, 24]` (`std_dev = 0.0`).
+- **Scope limits:** Deterministic geometric baselines on synthetic parametric specs (designed as a non-saturated RLVR/eval harness; does not claim hosted LLM API pass rates). 3-hole packing uses boundary/midpoint lattice search; arbitrary N-hole optimization requires an SMT/CP-SAT solver.
+
 ## Scope & limitations
 
 - All parts and tasks are synthetic (`PART-001`..`PART-024`); no proprietary drawings or external datasets are used. The 24 tasks form a small fixed set with scripted faults, and the search's candidate hole locations overlap with some of the benchmark locations. These results do not measure performance on unseen designs.
